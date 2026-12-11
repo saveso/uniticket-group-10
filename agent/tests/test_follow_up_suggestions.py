@@ -41,3 +41,11 @@ def test_follow_up_suggestion_tool_accepts_the_configured_limits(monkeypatch, su
     result = asyncio.run(tools.suggest_follow_up_suggestions.ainvoke({"suggestions": suggestions}))
     emit.assert_awaited_once_with("follow_up_suggestions", {"suggestions": suggestions})
     assert result is True
+
+
+def test_a_failed_emit_reaches_the_model_instead_of_ending_the_answer(monkeypatch):
+    monkeypatch.setattr(tools, "adispatch_custom_event", AsyncMock(side_effect=RuntimeError("no run")))
+
+    result = asyncio.run(tools.suggest_follow_up_suggestions.ainvoke({"suggestions": REPLIES}))
+
+    assert "Continue without reply buttons" in result

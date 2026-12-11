@@ -176,6 +176,42 @@ def test_unical_web_search_restricts_domains_in_tavily(monkeypatch):
     )
 
 
+
+def test_a_failed_web_search_reaches_the_model_instead_of_ending_the_answer(monkeypatch):
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+    without_key = asyncio.run(shared.search_unical_web.ainvoke({"query": "DeMaCS"}))
+
+    client = AsyncMock()
+    client.search.side_effect = httpx.ConnectError("down")
+    client.__aenter__.return_value = client
+    monkeypatch.setattr(shared, "AsyncTavilyClient", lambda **kwargs: client)
+    monkeypatch.setenv("TAVILY_API_KEY", "test-key")
+    unreachable = asyncio.run(shared.search_unical_web.ainvoke({"query": "DeMaCS"}))
+
+    client.search.side_effect = None
+    client.search.return_value = {"answer": "no results key"}
+    invalid = asyncio.run(shared.search_unical_web.ainvoke({"query": "DeMaCS"}))
+
+    assert "TAVILY_API_KEY" in without_key
+    assert "non ha risposto" in unreachable
+    assert "non valida" in invalid
+
+
+def test_the_tool_node_turns_a_failed_web_search_into_an_error_result(monkeypatch):
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+    call = {"name": "search_unical_web", "args": {"query": "DeMaCS"}, "id": "call-web", "type": "tool_call"}
+
+    workflow = StateGraph(MessagesState)
+    workflow.add_node("tools", ToolNode([shared.search_unical_web]))
+    workflow.add_edge(START, "tools")
+    workflow.add_edge("tools", END)
+
+    state = asyncio.run(workflow.compile().ainvoke({"messages": [AIMessage(content="", tool_calls=[call])]}))
+
+    message = state["messages"][-1]
+    assert message.status == "error"
+    assert "rispondi senza" in message.content
+
 def test_the_model_sees_only_the_query_and_the_exclusions():
     parameters = convert_to_openai_tool(tools.find_ticket_categories)["function"]["parameters"]
 

@@ -33,18 +33,21 @@ async def search_unical_web(query: str) -> list[dict[str, str]]:
     """
     api_key = os.getenv("TAVILY_API_KEY")
     if not api_key:
-        raise RuntimeError("TAVILY_API_KEY is required to search UniCal websites.")
+        raise ToolException("La ricerca sui siti UniCal non è configurata (manca TAVILY_API_KEY): rispondi senza.")
 
-    async with AsyncTavilyClient(api_key=api_key) as client:
-        payload = await client.search(
-            query=query,
-            include_domains=["unical.it"],
-            include_domains_mode="restrict",
-            max_results=5,
-            search_depth="basic",
-        )
+    try:
+        async with AsyncTavilyClient(api_key=api_key) as client:
+            payload = await client.search(
+                query=query,
+                include_domains=["unical.it"],
+                include_domains_mode="restrict",
+                max_results=5,
+                search_depth="basic",
+            )
+    except Exception as error:
+        raise ToolException("La ricerca sui siti UniCal non ha risposto: rispondi senza.") from error
     if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
-        raise ValueError("Tavily returned an invalid search response.")
+        raise ToolException("La ricerca sui siti UniCal ha dato una risposta non valida: rispondi senza.")
     return [
         {"title": result.get("title", ""), "url": result["url"], "content": result.get("content", "")}
         for result in payload["results"]
@@ -94,5 +97,10 @@ async def suggest_follow_up_suggestions(suggestions: list[FollowUpSuggestion]):
 
     return True
 
+
+# Con LangGraph 1.x il ToolNode rilancia ogni errore di un tool tranne gli argomenti sbagliati, e la risposta
+# finisce con un errore. Con handle_tool_error un ToolException diventa il risultato del tool: lo legge il modello.
+search_unical_web.handle_tool_error = True
+suggest_follow_up_suggestions.handle_tool_error = True
 
 SHARED_TOOLS = (suggest_follow_up_suggestions, search_unical_web)
