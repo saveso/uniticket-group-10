@@ -252,10 +252,10 @@ def test_a_search_is_not_judged_and_its_details_stay_on_the_server(monkeypatch):
 
         events = chat.send("quanto pago?")
 
-        assert "TESTO DELLA PAGINA" in chat.seen[-1][-1]
+        assert any("TESTO DELLA PAGINA" in message for message in chat.seen[-1])
         assert chat.judge.texts == ["quanto pago?\nAssistente: Ecco"]
         sent = everything(events)
-        for secret in ("TESTO DELLA PAGINA", "QUERY TASSE", FORM_FILLER_SYSTEM_PROMPT[:60], "ada@unical.it"):
+        for secret in ("TESTO DELLA PAGINA", "QUERY TASSE", FORM_FILLER_SYSTEM_PROMPT[:60], "#Form status#", "ada@unical.it"):
             assert secret not in sent
 
 

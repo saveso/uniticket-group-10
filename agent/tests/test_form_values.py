@@ -22,11 +22,25 @@ def test_a_value_is_converted_to_what_the_browser_reads():
     assert field_value(choice, "didattica") == (" didattica", None)
 
 
+@pytest.mark.parametrize("written", ["Area Impianti", "\r\nArea Impianti", "\\r\\nArea Impianti", "\\\\r\\\\nArea Impianti"])
+def test_an_option_that_starts_with_a_line_break_is_recognised_however_the_model_writes_it(written):
+    office = field("choice", choices=[{"value": "\r\nArea Impianti", "label": "\r\nArea Impianti"}, {"value": "Area Ricerca", "label": ""}])
+
+    assert field_value(office, written) == ("\r\nArea Impianti", None)
+
+
 def test_a_value_the_form_cannot_take_comes_back_with_an_error():
     value, error = field_value(field("integer"), "tre")
 
     assert value == "tre"
     assert "numero intero" in error["error"]
+
+
+@pytest.mark.parametrize("kind, reason", [("file", "allegato"), ("array", "tabella")])
+def test_what_the_widget_cannot_write_is_left_to_the_user(kind, reason):
+    _, error = field_value(field(kind), "qualcosa")
+
+    assert reason in error["error"]
 
 
 @pytest.mark.parametrize("value, empty", [(None, True), ("", True), ([], True), (False, True), (0, False), ("no", False)])
@@ -40,7 +54,7 @@ def test_values_are_compared_as_the_browser_sends_them_back():
 
 
 def test_the_form_logic_does_not_need_langgraph():
-    code = "import sys, app.forms.values; print([name for name in sys.modules if name.startswith('lang')])"
+    code = "import sys, app.forms.progress, app.forms.values; print([name for name in sys.modules if name.startswith('lang')])"
     agent = Path(__file__).resolve().parents[1]
 
     result = subprocess.run([sys.executable, "-c", code], cwd=agent, capture_output=True, text=True, check=True)

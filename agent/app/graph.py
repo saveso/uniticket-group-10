@@ -130,15 +130,15 @@ def create_graph(checkpointer=None, guard_model=None, output_guard=None):
         form_schema = state.get("form_schema")
         form_fields = dict(state.get("form_fields") or {})
 
+        # I valori già scritti li dà ShowProgress in fondo, aggiornati: qui solo quello che non cambia tra un turno e l'altro.
         context_msg = SystemMessage(
             content=(
                 f"#Current user#\nJSON:\n{user.as_context()}\n\n"
-                f"#Form schema#\nJSON:\n{json.dumps(form_schema, ensure_ascii=False)}\n\n"
-                f"#Already filled fields#\nJSON:\n{json.dumps(form_fields, ensure_ascii=False)}"
+                f"#Form schema#\nJSON:\n{json.dumps(form_schema, ensure_ascii=False)}"
             )
         )
         result = await form_filler_agent.ainvoke(
-            {"messages": [context_msg, *state["messages"]], "form_fields": form_fields},
+            {"messages": [context_msg, *state["messages"]], "form_fields": form_fields, "form_schema": form_schema},
             context=runtime.context,
         )
         new_messages = result["messages"][len(state["messages"]) + 1:]

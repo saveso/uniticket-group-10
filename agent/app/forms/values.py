@@ -21,6 +21,11 @@ _INTEGER = re.compile(r"-?\d+")
 _NUMBER = re.compile(r"-?(\d+(\.\d+)?|\.\d+)([eE][-+]?\d+)?")
 
 
+def _plain(text: Any) -> str:
+    """Un'opzione senza gli spazi in più. Alcune di uniTicket iniziano con un a capo, e il modello lo scrive "\\r\\n"."""
+    return " ".join(re.sub(r"\\+[rnt]", " ", str(text)).split())
+
+
 def _choice_values(field: FormField, values: list[Any]) -> tuple[list[Any], dict | None]:
     """Ripristina gli spazi delle opzioni originali e rifiuta valori estranei o ambigui.
 
@@ -35,7 +40,7 @@ def _choice_values(field: FormField, values: list[Any]) -> tuple[list[Any], dict
     for item in values:
         if isinstance(item, str) and item not in allowed:
             matches = {str(option["value"]) for option in options
-                       if " ".join(str(option["value"]).split()) == " ".join(item.split())}
+                       if _plain(option["value"]) == _plain(item)}
             if len(matches) == 1:
                 item = matches.pop()
         resolved.append(item)
@@ -66,7 +71,8 @@ def field_value(field: FormField, value: Any) -> tuple[Any, dict | None]:
     None svuota sempre il campo. Una scelta deve essere tra le opzioni; una scelta multipla vuole una lista
     (un valore singolo diventa una lista di un elemento); una casella vuole true o false; date e ore devono
     essere in uno dei formati che il modulo accetta, e una data passa in aaaa-mm-gg se il modulo accetta anche
-    quello; un numero va scritto con le cifre e il punto per i decimali; un allegato lo aggiunge solo l'utente.
+    quello; un numero va scritto con le cifre e il punto per i decimali; un allegato o una tabella li aggiunge solo
+    l'utente, nella pagina.
     """
     if value is None:
         return None, None
@@ -110,6 +116,10 @@ def field_value(field: FormField, value: Any) -> tuple[Any, dict | None]:
     if field.type == "file":
         return value, {
             "error": f"Il campo '{field.id}' è un allegato: l'assistente non può caricarlo, lo aggiunge l'utente."
+        }
+    if field.type == "array":
+        return value, {
+            "error": f"Il campo '{field.id}' è una tabella: l'assistente non può compilarla, lo fa l'utente nella pagina."
         }
     return value, None
 

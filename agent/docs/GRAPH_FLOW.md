@@ -73,6 +73,17 @@ If `NONE` is still the most likely hypothesis after one question, `ASK` becomes 
 It receives the open form's schema and values. `set_field` applies a value to a field, while
 `validate_form` checks collected values through the UniTicket API. The form filler owns `validate_form`.
 
+The user should need as few messages as possible, so the assistant asks for everything that is missing in one message.
+What is missing is computed by the code, not by the model. Before every model call `ShowProgress`:
+
+1. runs `form_progress()` in [progress.py](../app/forms/progress.py), which divides the empty required fields into data to
+   ask, declarations to confirm, and attachments and tables, which only the user can add on the page;
+2. when there is nothing left to ask, has the form checked by uniTicket;
+3. adds the result at the end of the messages. The model reads it, but it does not stay in the history.
+
+The code in `app/forms/` does not depend on LangGraph: [values.py](../app/forms/values.py) checks and converts the values that
+`set_field` writes.
+
 ## When a shared tool fails
 
 Both agents have the tools in [shared.py](../app/tools/shared.py): `search_unical_web` and

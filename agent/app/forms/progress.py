@@ -1,0 +1,83 @@
+"""A che punto è il modulo aperto: cosa manca e chi lo deve dare. Lo calcola il codice, non il modello."""
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from .values import is_empty
+
+# Campi che l'assistente non può scrivere: un allegato lo carica l'utente, e le righe di una tabella nella pagina hanno
+# nomi diversi dal campo, quindi il widget non le trova.
+ON_THE_PAGE = ("file", "array")
+# Con più opzioni di così non si elencano: l'utente risponde a parole sue e il modello trova l'opzione.
+MAX_LISTED_OPTIONS = 8
+
+
+@dataclass(frozen=True)
+class Progress:
+    """I campi obbligatori ancora vuoti, divisi per chi li deve riempire e come."""
+
+    to_ask: list[dict] = field(default_factory=list)  # dati da chiedere all'utente
+    to_confirm: list[dict] = field(default_factory=list)  # dichiarazioni da accettare
+    on_the_page: list[dict] = field(default_factory=list)  # allegati e tabelle
+
+    @property
+    def complete(self) -> bool:
+        """L'assistente ha finito: resta al massimo quello che l'utente aggiunge nella pagina."""
+        return not self.to_ask and not self.to_confirm
+
+
+def form_progress(schema: dict[str, Any], values: dict[str, Any]) -> Progress:
+    """Cosa manca in un modulo, dato il suo schema e i valori scritti finora."""
+    progress = Progress()
+    for item in schema.get("fields") or []:
+        if not item.get("required") or item.get("disabled") or item["type"] == "hidden":
+            continue
+        if not is_empty(values.get(item["id"])):
+            continue
+        if item["type"] in ON_THE_PAGE:
+            progress.on_the_page.append(item)
+        elif item["type"] == "boolean":  # una casella obbligatoria va per forza spuntata: è una dichiarazione
+            progress.to_confirm.append(item)
+        else:
+            progress.to_ask.append(item)
+    return progress
+
+
+def option_labels(item: dict) -> list[str]:
+    """Le opzioni di una scelta come le legge l'utente, senza quella vuota."""
+    choices = (item.get("constraints") or {}).get("choices") or []
+    return [" ".join(str(choice.get("label") or choice["value"]).split()) for choice in choices if choice.get("value")]
+
+
+def describe(item: dict) -> str:
+    """Una riga per il modello: identificativo, etichetta, tipo e, se sono poche, le opzioni."""
+    line = f"- {item['id']} | {' '.join(str(item.get('label', '')).split())} | {item['type']}"
+    options = option_labels(item)
+    if not options:
+        return line
+    if len(options) > MAX_LISTED_OPTIONS:
+        return f"{line} | {len(options)} options, see the schema"
+    return f"{line} | options: {' / '.join(options)}"
+
+
+def status_text(progress: Progress, values: dict[str, Any], problems: list[str] | None = None) -> str:
+    """Lo stato del modulo come lo legge il modello prima di ogni risposta.
+
+    `problems` sono gli errori trovati da uniTicket: None se non è stato controllato, vuoto se va tutto bene.
+    """
+    def section(title: str, items: list[dict]) -> str:
+        return f"{title}:\n" + ("\n".join(describe(item) for item in items) or "- nothing")
+
+    parts = [
+        "#Form status#\nComputed by the system after your last action. It is always right about what is missing.",
+        f"Values in the form:\n{values}",
+        section("Required data still missing, to ask the user", progress.to_ask),
+        section("Declarations the user still has to confirm", progress.to_confirm),
+        section("To be added by the user on the page, never in this chat", progress.on_the_page),
+    ]
+    if problems:
+        parts.append("uniTicket found these problems, fix them or ask the user:\n" + "\n".join(f"- {p}" for p in problems))
+    elif progress.complete:
+        parts.append("Nothing left to ask. uniTicket has checked the form: no problems." if problems is not None else
+                     "Nothing left to ask. uniTicket could not check the form now: say so.")
+    return "\n\n".join(parts)
