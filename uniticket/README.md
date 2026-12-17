@@ -6,7 +6,7 @@
 I receiver permanenti osservano creazione, modifica ed eliminazione delle tipologie.
 Dopo il commit chiamano l'orchestratore: CREATE e UPDATE generano l'embedding di nome e descrizione con `snowflake-arctic-embed2` tramite Ollama e salvano vettore e metadata nella collection Qdrant `ticket_categories`; DELETE rimuove il punto senza chiamare il modello.
 Con Docker Compose l'app usa Qdrant all'indirizzo interno `http://qdrant:6333` e raggiunge Ollama sull'host tramite `http://host.docker.internal:11434`. Per eseguire il flusso reale, avviare Ollama con il modello disponibile e il servizio Qdrant.
-L'indicizzazione CRUD non è ancora usata dalla ricerca dell'agente: quest'ultima calcola embedding in memoria con `bge-m3`.
+La ricerca dell'agente usa questo indice: `GET /api/assistant/search/` calcola l'embedding della richiesta con lo stesso modello e cerca in Qdrant solo tra le tipologie che l'utente può vedere.
 Il prototipo UI è stato rimosso.
 
 Il flusso e i campi osservati sono descritti in [FLUSSO_TICKET_CATEGORY.md](docs/FLUSSO_TICKET_CATEGORY.md).

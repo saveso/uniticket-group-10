@@ -6,7 +6,7 @@ CREATE e UPDATE generano il vettore di una tipologia tramite il modello `snowfla
 
 Il repository usa `QDRANT_URL` (default `http://qdrant:6333`) e `QDRANT_COLLECTION` (default `ticket_categories`). Docker Compose configura l'URL per UniTicket e mantiene i dati Qdrant nel volume `qdrant-data`.
 
-Questa indicizzazione non è ancora usata dalla ricerca dell'agente: `agent/app/retrieval.py` calcola embedding `bge-m3` e li mantiene in memoria. I vettori prodotti da `snowflake-arctic-embed2` non vanno confrontati con quelli di un modello diverso.
+La ricerca dell'agente usa questa indicizzazione: `GET /api/assistant/search/` (`extensions/assistant/search.py`) calcola l'embedding della richiesta con lo stesso modello e interroga la stessa collection. I vettori prodotti da `snowflake-arctic-embed2` non vanno confrontati con quelli di un modello diverso.
 
 ## 2. Flusso e file
 
@@ -119,4 +119,4 @@ Un errore del modello o di Qdrant viene registrato da `safe_notify()`, ma il tes
 
 ## 7. Limiti attuali
 
-L'orchestratore delle categorie scrive e cancella i punti Qdrant, ma la ricerca dell'agente non interroga ancora questa collection. L'agente usa `bge-m3` e conserva i vettori delle categorie in memoria; per passare alla ricerca Qdrant occorre collegare esplicitamente il retriever e usare un modello di embedding coerente con quello usato per indicizzare.
+Un aggiornamento dell'indice fallito non viene ritentato: resta solo nel log. Creazioni e modifiche si recuperano alla modifica successiva della categoria o al riavvio di UniTicket, che reindicizza tutte le categorie (`initial_indexing`). Il riavvio non toglie invece i punti di categorie già eliminate; la ricerca non li mostra comunque, perché interroga Qdrant solo tra gli ID delle categorie che l'utente può vedere.

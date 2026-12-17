@@ -51,8 +51,31 @@ flowchart TD
     Tools -->|Other result| Assistant
 ```
 
+### How the category search decides
+
+`find_ticket_categories` gets the candidates from the search and `decide_with()` in
+[rules.py](../app/decision/rules.py) sends the first 14 to Jev. [jev.py](../app/decision/jev.py) asks a single
+choice between the candidates and two more options: `NONE` (no form fits) and `VAGUE` (the user said too little).
+Its probabilities add up to 1, so they already are the estimate. A choice takes at most `JEV_MAX_CANDIDATES`
+options (16), `NONE` and `VAGUE` included.
+
+A fixed rule then takes the most likely hypotheses until they reach 80% together:
+
+- `PROPOSE`: only categories, at most 5.
+- `NO_MATCH`: only `NONE`.
+- `ASK`: everything else, and also when Jev does not answer. In that case it shows the first 5 search results.
+
+If `NONE` is still the most likely hypothesis after one question, `ASK` becomes `NO_MATCH`.
+
 ## Form filler
 
 [create_form_filler_agent()](../app/agents/form_filler.py) uses the LangChain model and tool loop.
 It receives the open form's schema and values. `set_field` applies a value to a field, while
 `validate_form` checks collected values through the UniTicket API. The form filler owns `validate_form`.
+
+## When a shared tool fails
+
+Both agents have the tools in [shared.py](../app/tools/shared.py): `search_unical_web` and
+`suggest_follow_up_suggestions`. When one of them fails (no `TAVILY_API_KEY`, Tavily not answering, reply buttons
+not sent) it raises a `ToolException`. With `handle_tool_error` the error becomes the result of the tool instead
+of ending the turn: after a failed web search the model reads it and answers without the search.
