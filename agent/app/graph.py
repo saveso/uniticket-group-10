@@ -148,7 +148,8 @@ def create_graph(checkpointer=None, guard_model=None, output_guard=None, input_b
             )
         )
         result = await form_filler_agent.ainvoke(
-            {"messages": [context_msg, *state["messages"]], "form_fields": form_fields, "form_schema": form_schema},
+            {"messages": [context_msg, *state["messages"]], "form_fields": form_fields, "form_schema": form_schema,
+             "document": document},
             context=runtime.context,
         )
         new_messages = result["messages"][len(state["messages"]) + 1:]

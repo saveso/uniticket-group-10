@@ -21,7 +21,7 @@ ALLOWED_EVENTS = {
     EventType.CUSTOM,
 }
 # le card da mostrare e i valori da scrivere nel modulo
-SHOWN_RESULTS = {"suggest_tickets", "set_field"}
+SHOWN_RESULTS = {"suggest_tickets", "set_field", "attach_document"}
 # degli altri tool usati, il widget mostra solo che hanno finito
 HIDDEN_RESULT = "true"
 # se un campo non è stato scritto, il widget deve sapere solo questo
@@ -73,7 +73,7 @@ def for_browser(event, tool_names: dict[str, str]):
         name = tool_names.get(event.tool_call_id)
         if name not in SHOWN_RESULTS:
             return event.model_copy(update={"content": HIDDEN_RESULT})
-        if name == "set_field" and not applied(event.content):
+        if name in ("set_field", "attach_document") and not applied(event.content):
             return event.model_copy(update={"content": NOT_APPLIED})
     elif event.type == EventType.RUN_FINISHED:
         # qui l'adapter mette il nome del modello e i token usati

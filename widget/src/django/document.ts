@@ -25,12 +25,17 @@ export async function readDocument(request: typeof fetch, file: File): Promise<A
   return { name, pages: Number.isInteger(pages) ? Number(pages) : 0, text };
 }
 
+/** Il documento scelto e non ancora mandato: con il testo c'è il file, che serve se va allegato al modulo. */
+export type PendingDocument = AttachedDocument & { file: File };
+
 export type DocumentState = {
-  attached: AttachedDocument | null;
+  attached: PendingDocument | null;
   reading: boolean;
   error: string;
   attach: (file: File) => void;
   remove: () => void;
+  /** Il file dell'ultimo documento mandato all'agente: resta solo in memoria, finché la pagina è aperta. */
+  sentFile: () => File | null;
 };
 
 export const DocumentContext = createContext<DocumentState>({
@@ -39,6 +44,7 @@ export const DocumentContext = createContext<DocumentState>({
   error: "",
   attach: () => {},
   remove: () => {},
+  sentFile: () => null,
 });
 
 export const useDocumentContext = () => useContext(DocumentContext);

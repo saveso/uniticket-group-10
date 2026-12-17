@@ -32,6 +32,7 @@
   "tool.find_ticket_categories": "Finding tickets",
   "tool.search_unical_web": "Searching informations on UniCal websites",
   "tool.set_field": "Filling form field",
+  "tool.attach_document": "Attaching the document to the form",
   "Quali documenti servono?": "Which documents do I need?",
   "Come compilo questo modulo?": "How do I fill in this form?",
   "Allega un documento da cui prendere i dati": "Attach a document to take the data from",

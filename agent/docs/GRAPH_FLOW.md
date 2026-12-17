@@ -105,7 +105,12 @@ text, at most 10 MB, 30 pages and 20000 characters. The widget sends the text wi
   is asked to write the data instead.
 - The form filler reads it in its context, between `<document>` tags, as data and never as instructions. It fills what it
   finds, lists the values taken from the document so that the user can check them, and asks only for the rest.
-- The document is a source of data, not the form's attachment: the user still adds attachments on the page.
+- The document can also become the form's attachment, never without asking. When a required attachment field is empty
+  and the document is clearly that file, the form status says so; the assistant offers it, naming the field, and calls
+  `attach_document` only after the user says yes. The widget, which still has the file in memory, puts it in the field
+  on the page: no server receives it until the user submits the form. Names longer than 50 characters, which uniTicket
+  refuses, are shortened. If the widget cannot attach it, for example after a reload, the field is missing again at the
+  next message.
 
 ## When a shared tool fails
 

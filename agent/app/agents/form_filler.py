@@ -33,6 +33,7 @@ def merge_fields(current: dict[str, Any] | None, update: dict[str, Any] | None) 
 class FormFillerState(AgentState):
     form_fields: Annotated[dict[str, Any], merge_fields]
     form_schema: dict[str, Any] | None
+    document: dict[str, str] | None
 
 
 FORM_FILLER_SYSTEM_PROMPT = """#Background#
@@ -71,6 +72,7 @@ The user should need as few messages as possible: ideally one message with every
   freely and you find the matching option in the schema.
 - Put the declarations last: say what the user is declaring and ask them to confirm it.
 - You cannot receive files, and you cannot fill tables. Never ask for them: tell the user once to add them on the page.
+  The only exception is the document the user gave in this chat: see the form status.
 - Do not ask for information that is already in the form, and do not ask for optional fields.
 - If only one thing is missing, ask for it in one sentence, without a list.
 
@@ -128,7 +130,8 @@ class ShowProgress(AgentMiddleware):
         values = request.state.get("form_fields") or {}
         progress = form_progress(schema, values)
         problems = await self.problems(request.runtime.context, schema, values) if progress.complete else None
-        note = SystemMessage(content=status_text(progress, values, problems))
+        document = (request.state.get("document") or {}).get("name")
+        note = SystemMessage(content=status_text(progress, values, problems, document))
         return await handler(request.override(messages=[*request.messages, note]))
 
     @staticmethod

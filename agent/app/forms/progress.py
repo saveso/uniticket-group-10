@@ -60,10 +60,12 @@ def describe(item: dict) -> str:
     return f"{line} | options: {' / '.join(options)}"
 
 
-def status_text(progress: Progress, values: dict[str, Any], problems: list[str] | None = None) -> str:
+def status_text(progress: Progress, values: dict[str, Any], problems: list[str] | None = None,
+                document: str | None = None) -> str:
     """Lo stato del modulo come lo legge il modello prima di ogni risposta.
 
     `problems` sono gli errori trovati da uniTicket: None se non è stato controllato, vuoto se va tutto bene.
+    `document` è il nome del documento che l'utente ha dato in chat, se c'è.
     """
     def section(title: str, items: list[dict]) -> str:
         return f"{title}:\n" + ("\n".join(describe(item) for item in items) or "- nothing")
@@ -75,6 +77,11 @@ def status_text(progress: Progress, values: dict[str, Any], problems: list[str] 
         section("Declarations the user still has to confirm", progress.to_confirm),
         section("To be added by the user on the page, never in this chat", progress.on_the_page),
     ]
+    attachments = [item for item in progress.on_the_page if item["type"] == "file"]
+    if document and attachments:
+        parts.append(f"The user gave the document «{document}» in this chat. If it is clearly the file that one of the "
+                     "attachments above asks for, offer to attach it there, naming the field. Call attach_document only "
+                     "after the user says yes; otherwise the user adds the file on the page.")
     if problems:
         parts.append("uniTicket found these problems, fix them or ask the user:\n" + "\n".join(f"- {p}" for p in problems))
     elif progress.complete:

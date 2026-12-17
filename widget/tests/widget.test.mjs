@@ -9,6 +9,11 @@ import {
 } from "../src/django/use-ticket-form.ts";
 import { createI18n } from "../src/i18n/index.tsx";
 import { DOCUMENT_URL, readDocument } from "../src/django/document.ts";
+import {
+  attachFileToField,
+  readAttachResult,
+  shortFileName,
+} from "../src/components/tools/attach-document.tsx";
 
 test("unsupported languages fall back to English", () => {
   for (const language of ["fr", "de-DE", "es_ES"]) {
@@ -263,3 +268,43 @@ test("readDocument sends the file to Django and shows its error messages", async
     /Non riesco a leggere/,
   );
 });
+
+test("attachFileToField puts the chat document in the form's file field, with a name uniTicket accepts", () => {
+  class FakeDataTransfer {
+    constructor() {
+      const files = [];
+      this.files = files;
+      this.items = { add: (file) => files.push(file) };
+    }
+  }
+  globalThis.DataTransfer = FakeDataTransfer;
+  const events = [];
+  const input = {
+    name: "contratto",
+    disabled: false,
+    files: null,
+    dispatchEvent: (event) => events.push(event.type),
+  };
+  const container = { querySelectorAll: () => [input] };
+  const file = new File(["%PDF"], "contratto di assegno di ricerca firmato dal direttore 2026.pdf", {
+    type: "application/pdf",
+  });
+
+  assert.equal(attachFileToField("altro", file, container), false);
+  assert.equal(attachFileToField("contratto", file, container), true);
+  assert.equal(input.files.length, 1);
+  assert.equal(input.files[0].name.length, 50);
+  assert.ok(input.files[0].name.endsWith(".pdf"));
+  assert.deepEqual(events, ["change"]);
+  delete globalThis.DataTransfer;
+  assert.equal(attachFileToField("contratto", file, container), false);
+
+  assert.equal(shortFileName("breve.pdf"), "breve.pdf");
+  assert.deepEqual(readAttachResult('{"ok": true, "field_id": "contratto", "name": "c.pdf"}'), {
+    ok: true,
+    field_id: "contratto",
+    name: "c.pdf",
+  });
+  assert.equal(readAttachResult('{"ok": false}'), null);
+});
+

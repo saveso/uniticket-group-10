@@ -168,4 +168,28 @@ async def triage_handoff(runtime: ToolRuntime[ConversationContext]):
     )
 
 
-form_filler_tools = [set_field, validate_form, *SHARED_TOOLS, triage_handoff]
+@tool(parse_docstring=True)
+async def attach_document(field_id: str, runtime: ToolRuntime[ConversationContext]):
+    """Allega il documento che l'utente ha dato in chat a un campo allegato del modulo aperto.
+
+    Usalo solo dopo che l'utente ha detto di sì alla proposta di allegarlo proprio in quel campo. Il file lo mette
+    nella pagina il widget: se non ci riesce, al messaggio dopo l'allegato risulta di nuovo mancante.
+
+    Args:
+        field_id: Identificativo del campo allegato (tipo file) del modulo aperto.
+    """
+    document = runtime.state.get("document")
+    if not document:
+        return {"ok": False, "field_id": field_id, "error": "L'utente non ha dato nessun documento in questa chat."}
+    fields = (runtime.state.get("form_schema") or {}).get("fields") or []
+    attachments = [item for item in fields if item.get("type") == "file" and not item.get("disabled")]
+    if str(field_id) not in {item["id"] for item in attachments}:
+        return {"ok": False, "field_id": field_id, "error": "Non è un campo allegato del modulo aperto.",
+                "attachment_fields": [{"id": item["id"], "label": item.get("label")} for item in attachments]}
+    result = {"ok": True, "field_id": str(field_id), "name": document["name"]}
+    # Il nome segna il campo come riempito fino al messaggio dopo, quando il widget manda il valore vero della pagina.
+    return Command(update={"form_fields": {str(field_id): document["name"]},
+                           "messages": [ToolMessage(content=json.dumps(result), tool_call_id=runtime.tool_call_id)]})
+
+
+form_filler_tools = [set_field, validate_form, attach_document, *SHARED_TOOLS, triage_handoff]

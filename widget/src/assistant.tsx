@@ -8,7 +8,7 @@ import { createDjangoFetch } from "./django/fetch";
 import {
   DocumentContext,
   readDocument,
-  type AttachedDocument,
+  type PendingDocument,
   type DocumentState,
 } from "./django/document";
 import {
@@ -132,11 +132,13 @@ function ActiveAssistantSession({
   const { selectedCategory, formFields } = useTicketFormContext();
 
   // Il documento letto da Django parte con il messaggio successivo, una volta sola: l'agente lo ricorda.
-  const [attached, setAttached] = useState<AttachedDocument | null>(null);
+  const [attached, setAttached] = useState<PendingDocument | null>(null);
   const [reading, setReading] = useState(false);
   const [documentError, setDocumentError] = useState("");
-  const attachedRef = useRef<AttachedDocument | null>(null);
+  const attachedRef = useRef<PendingDocument | null>(null);
   attachedRef.current = attached;
+  // Il file del documento già mandato: l'agente può chiedere di allegarlo al modulo, dopo il sì dell'utente.
+  const sentFileRef = useRef<File | null>(null);
 
   const documentState = useMemo<DocumentState>(
     () => ({
@@ -147,13 +149,14 @@ function ActiveAssistantSession({
         setReading(true);
         setDocumentError("");
         readDocument(request, file)
-          .then(setAttached)
+          .then((read) => setAttached({ ...read, file }))
           .catch((error: unknown) =>
             setDocumentError(error instanceof Error ? error.message : String(error)),
           )
           .finally(() => setReading(false));
       },
       remove: () => setAttached(null),
+      sentFile: () => sentFileRef.current,
     }),
     [attached, reading, documentError, request],
   );
@@ -188,6 +191,7 @@ function ActiveAssistantSession({
             ? { document: { name: attachedNow.name, text: attachedNow.text } }
             : {};
           if (attachedNow) {
+            sentFileRef.current = attachedNow.file;
             attachedRef.current = null;
             setAttached(null);
           }
