@@ -6,6 +6,12 @@ import { HttpAgent } from "@ag-ui/client";
 import { createI18n, I18nContext } from "./i18n";
 import { createDjangoFetch } from "./django/fetch";
 import {
+  DocumentContext,
+  readDocument,
+  type AttachedDocument,
+  type DocumentState,
+} from "./django/document";
+import {
   FIELD_UPDATE_EVENT,
   reduceFieldUpdate,
   TicketFormContext,
@@ -125,6 +131,33 @@ function ActiveAssistantSession({
 
   const { selectedCategory, formFields } = useTicketFormContext();
 
+  // Il documento letto da Django parte con il messaggio successivo, una volta sola: l'agente lo ricorda.
+  const [attached, setAttached] = useState<AttachedDocument | null>(null);
+  const [reading, setReading] = useState(false);
+  const [documentError, setDocumentError] = useState("");
+  const attachedRef = useRef<AttachedDocument | null>(null);
+  attachedRef.current = attached;
+
+  const documentState = useMemo<DocumentState>(
+    () => ({
+      attached,
+      reading,
+      error: documentError,
+      attach: (file) => {
+        setReading(true);
+        setDocumentError("");
+        readDocument(request, file)
+          .then(setAttached)
+          .catch((error: unknown) =>
+            setDocumentError(error instanceof Error ? error.message : String(error)),
+          )
+          .finally(() => setReading(false));
+      },
+      remove: () => setAttached(null),
+    }),
+    [attached, reading, documentError, request],
+  );
+
   const formStateRef = useRef<FormSyncState>({
     category_id: selectedCategory ? Number(selectedCategory) : null,
     form_fields: formFields,
@@ -150,9 +183,20 @@ function ActiveAssistantSession({
         // STATE_SNAPSHOT: the form state is written into the request here, as it leaves.
         fetch: (input, init) => {
           const body = JSON.parse(String(init?.body ?? "{}"));
+          const attachedNow = attachedRef.current;
+          const document = attachedNow
+            ? { document: { name: attachedNow.name, text: attachedNow.text } }
+            : {};
+          if (attachedNow) {
+            attachedRef.current = null;
+            setAttached(null);
+          }
           return request(input, {
             ...init,
-            body: JSON.stringify({ ...body, state: { ...body.state, ...formStateRef.current } }),
+            body: JSON.stringify({
+              ...body,
+              state: { ...body.state, ...formStateRef.current, ...document },
+            }),
           });
         },
         threadId,
@@ -188,8 +232,10 @@ function ActiveAssistantSession({
         }),
       })}
     >
-      {children}
-      <Widget />
+      <DocumentContext.Provider value={documentState}>
+        {children}
+        <Widget />
+      </DocumentContext.Provider>
     </AssistantRuntimeProvider>
   );
 }

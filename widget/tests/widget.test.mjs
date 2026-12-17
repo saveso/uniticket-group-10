@@ -8,6 +8,7 @@ import {
   reduceFieldUpdate,
 } from "../src/django/use-ticket-form.ts";
 import { createI18n } from "../src/i18n/index.tsx";
+import { DOCUMENT_URL, readDocument } from "../src/django/document.ts";
 
 test("unsupported languages fall back to English", () => {
   for (const language of ["fr", "de-DE", "es_ES"]) {
@@ -230,4 +231,35 @@ test("readSetFieldResult and applyFieldValue update valid fields, emit sync upda
   assert.equal(applyFieldValue("birth", "31/12/2002", container), false);
   assert.equal(birth.value, "");
   assert.equal(applyFieldValue("birth", null, container), true);
+});
+
+test("readDocument sends the file to Django and shows its error messages", async () => {
+  const sent = [];
+  const answer = (status, body) => async (url, init) => {
+    sent.push({ url, init });
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  const file = new File(["%PDF-1.7"], "contratto.pdf", { type: "application/pdf" });
+
+  const read = await readDocument(
+    answer(200, { name: "contratto.pdf", pages: 2, text: "Titolare: prof. Ferri" }),
+    file,
+  );
+  assert.deepEqual(read, { name: "contratto.pdf", pages: 2, text: "Titolare: prof. Ferri" });
+  assert.equal(sent[0].url, DOCUMENT_URL);
+  assert.equal(sent[0].init.method, "POST");
+  assert.equal(sent[0].init.body.get("file").name, "contratto.pdf");
+
+  await assert.rejects(
+    readDocument(answer(422, { detail: "Il PDF è protetto da password." }), file),
+    /password/,
+  );
+  await assert.rejects(readDocument(answer(500, "errore"), file), /Non riesco a leggere/);
+  await assert.rejects(
+    readDocument(answer(200, { name: "vuoto.pdf", text: "" }), file),
+    /Non riesco a leggere/,
+  );
 });

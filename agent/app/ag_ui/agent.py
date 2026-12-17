@@ -30,6 +30,23 @@ NOT_APPLIED = '{"ok": false}'
 logger = logging.getLogger(__name__)
 
 
+# Come il limite di Django (assistant/document.py): un documento più lungo non arriva dal widget.
+DOCUMENT_MAX_CHARS = 20000
+
+
+def from_client(state) -> dict:
+    """Dello state del client teniamo i valori del modulo e il documento che Django ha appena letto, se è ben fatto.
+
+    Il documento vale quanto un messaggio dell'utente: il guardrail lo giudica prima che lo legga il modello.
+    """
+    kept = only_form_fields(state)
+    document = state.get("document") if isinstance(state, dict) else None
+    if (isinstance(document, dict) and isinstance(document.get("name"), str) and isinstance(document.get("text"), str)
+            and 0 < len(document["text"]) <= DOCUMENT_MAX_CHARS):
+        kept["document"] = {"name": " ".join(document["name"].split())[:120], "text": document["text"]}
+    return kept
+
+
 def only_form_fields(state) -> dict:
     """Dello state teniamo solo form_fields, se è un dizionario: lo facciamo con quello del client e con il nostro."""
     fields = state.get("form_fields") if isinstance(state, dict) else None
@@ -88,7 +105,7 @@ class SaferAgent(LangGraphAgent):
         input = input.model_copy(update={
             "forwarded_props": {},
             "resume": None,
-            "state": only_form_fields(input.state),
+            "state": from_client(input.state),
         })
         tool_names = {}
         async for event in super().run(input):

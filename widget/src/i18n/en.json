@@ -33,5 +33,9 @@
   "tool.search_unical_web": "Searching informations on UniCal websites",
   "tool.set_field": "Filling form field",
   "Quali documenti servono?": "Which documents do I need?",
-  "Come compilo questo modulo?": "How do I fill in this form?"
+  "Come compilo questo modulo?": "How do I fill in this form?",
+  "Allega un documento da cui prendere i dati": "Attach a document to take the data from",
+  "Leggo il documento…": "Reading the document…",
+  "Togli il documento": "Remove the document",
+  "Scrivi cosa fare con il documento…": "Write what to do with the document…"
 }

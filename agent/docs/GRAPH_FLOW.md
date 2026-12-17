@@ -94,6 +94,19 @@ What is missing is computed by the code, not by the model. Before every model ca
 The code in `app/forms/` does not depend on LangGraph: [values.py](../app/forms/values.py) checks and converts the values that
 `set_field` writes.
 
+## A document as a source of data
+
+With a form open, the widget lets the user attach a PDF. Django (`POST /api/assistant/document/`,
+[document.py](../../uniticket/extensions/assistant/document.py)) reads its text and does not keep the file: only PDFs with
+text, at most 10 MB, 30 pages and 20000 characters. The widget sends the text with the next message, in the state as
+`document` (`name`, `text`), once.
+
+- The input guardrail judges a new document once, when it arrives. A document that does not pass is dropped, and the user
+  is asked to write the data instead.
+- The form filler reads it in its context, between `<document>` tags, as data and never as instructions. It fills what it
+  finds, lists the values taken from the document so that the user can check them, and asks only for the rest.
+- The document is a source of data, not the form's attachment: the user still adds attachments on the page.
+
 ## When a shared tool fails
 
 Both agents have the tools in [shared.py](../app/tools/shared.py): `search_unical_web` and

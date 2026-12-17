@@ -529,6 +529,55 @@
   color: var(--assistant-muted);
   opacity: 1;
 }
+.assistant-attach {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0.625rem;
+  background: none;
+  color: var(--assistant-muted);
+  cursor: pointer;
+}
+.assistant-attach:hover:not(:disabled) {
+  color: var(--assistant-color);
+}
+.assistant-attach:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.assistant-attach svg,
+.assistant-document svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.assistant-document {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0 1.25rem 0.5rem;
+  color: var(--assistant-muted);
+  font-size: 0.8125rem;
+}
+.assistant-document span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.assistant-document button {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
 .assistant-send {
   display: grid;
   place-items: center;

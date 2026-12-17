@@ -4,11 +4,14 @@ Guardiamo l'ultimo messaggio dell'utente: se non passa rispondiamo noi con un te
 Il messaggio fermato resta nella cronologia, ma nei turni dopo non lo facciamo più leggere al modello.
 Guardiamo anche quello che l'utente ha scritto nel modulo aperto, perché arriva al modello pure quello.
 
+Se l'utente ha dato un documento lo giudichiamo una volta sola, quando arriva: se non passa lo togliamo.
+
 Con INPUT_GUARD si sceglie cosa fare, come con OUTPUT_GUARD per le risposte:
 - `block`, il default: quello che non passa riceve una risposta fissa e l'agente non parte;
 - `log`: passa tutto, anche i testi troppo lunghi, e il verdetto finisce solo nel log, senza far aspettare l'utente.
 """
 
+import hashlib
 import logging
 from asyncio import to_thread
 from concurrent.futures import ThreadPoolExecutor
@@ -46,6 +49,12 @@ FORM_REFUSAL = ("Non posso aiutarti con quello che c'è scritto nel modulo. Cont
                 "and try again.")
 FORM_TOO_LONG = ("Il testo scritto nel modulo è troppo lungo perché io possa aiutarti.\n\n"
                  "The text written in the form is too long for me to help.")
+# un documento più lungo di così non arriva nemmeno da Django, ma lo controlliamo anche qui
+DOCUMENT_MAX_CHARS = 20000
+DOCUMENT_REFUSAL = ("Non posso usare il documento che hai allegato. Puoi scrivermi i dati che ti servono.\n\n"
+                    "I can't use the document you attached. You can write the information you need.")
+DOCUMENT_TOO_LONG = ("Il documento è troppo lungo perché io possa usarlo.\n\n"
+                     "The document is too long for me to use.")
 
 
 def stopped(message: AnyMessage) -> bool:
@@ -107,6 +116,17 @@ async def reply_for(model: GuardModel, text: str, max_chars: int, too_long: str,
     return {Verdict.BLOCKED: refusal, Verdict.NOT_EVALUATED: UNAVAILABLE}.get(verdict)
 
 
+def fingerprint(document: dict) -> str:
+    """L'impronta di un documento: se cambia, è un documento nuovo da giudicare."""
+    return hashlib.sha256(f"{document.get('name')}\n{document.get('text')}".encode()).hexdigest()
+
+
+def new_document(state) -> dict | None:
+    """Il documento dello state, se il guardrail non l'ha ancora giudicato."""
+    document = state.get("document")
+    return document if document and fingerprint(document) != state.get("document_checked") else None
+
+
 def log_only(model: GuardModel, text: str, max_chars: int) -> None:
     """In modalità log: il verdetto che avremmo dato, solo nel log. Del testo scriviamo solo la lunghezza."""
     if len(text) > max_chars:
@@ -119,21 +139,27 @@ def make_guardrail_node(model: GuardModel, block: bool = True):
     """Crea il nodo con il modello che gli passiamo: Jev, oppure uno finto nei test. Con block falso non ferma niente."""
 
     async def guardrail_node(state, runtime: Runtime) -> dict:
+        document = new_document(state)
+        checked = {"document_checked": fingerprint(document)} if document else {}
         if not block:
-            for text, max_chars in ((new_user_text(state["messages"]), MAX_CHARS), (form_text(state), FORM_MAX_CHARS)):
+            texts = [(new_user_text(state["messages"]), MAX_CHARS), (form_text(state), FORM_MAX_CHARS)]
+            for text, max_chars in [*texts, *([(document["text"], DOCUMENT_MAX_CHARS)] if document else [])]:
                 if text:
                     LOG_POOL.submit(log_only, model, text, max_chars)
-            return {}
+            return checked
         reply = await reply_for(model, new_user_text(state["messages"]), MAX_CHARS, TOO_LONG, REFUSAL)
         if reply is None:
             # il messaggio va bene, ma controlliamo anche il modulo: Jev lo chiamiamo una seconda volta
             reply = await reply_for(model, form_text(state), FORM_MAX_CHARS, FORM_TOO_LONG, FORM_REFUSAL)
+        if reply is None and document:
+            reply = await reply_for(model, document["text"], DOCUMENT_MAX_CHARS, DOCUMENT_TOO_LONG, DOCUMENT_REFUSAL)
         if reply is None:
-            return {}
+            return checked
         message = AIMessage(content=reply, id=str(uuid4()), additional_kwargs={MARK: True})
         # senza questo evento il widget non riceve la risposta, perché non è il modello a scriverla
         await adispatch_custom_event("manually_emit_message", {"message_id": message.id, "message": reply})
-        return {"messages": [message]}
+        # un documento non giudicato o fermato non resta: l'utente lo riallega se serve
+        return {"messages": [message], **({"document": None} if document else {})}
 
     return guardrail_node
 
