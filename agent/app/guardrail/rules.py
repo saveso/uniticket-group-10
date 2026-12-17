@@ -31,6 +31,18 @@ class GuardModel(ABC):
         """Per ogni caso, quanto il messaggio gli somiglia con probabilità da 0 a 1."""
 
 
+def should_block(mode: str, variable: str = "OUTPUT_GUARD", label: str = "Guardrail output") -> bool:
+    """Legge OUTPUT_GUARD o INPUT_GUARD: `block` (il default) ferma, `log` scrive solo il verdetto.
+
+    Con un valore sbagliato non partiamo, altrimenti crederemmo di bloccare senza farlo.
+    """
+    mode = mode.strip().lower() or "block"
+    if mode not in ("log", "block"):
+        raise ValueError(f"{variable} può essere log o block, non {mode!r}")
+    logger.info("%s: modalità %s", label, mode)
+    return mode == "block"
+
+
 def judge(model: GuardModel, text: str, block_from: float = BLOCK_FROM, label: str = "Guardrail") -> Verdict:
     """Ferma il messaggio se la stima di almeno un caso raggiunge la soglia.
 

@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from itertools import count
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
@@ -12,10 +13,13 @@ from app import graph as graph_module
 from app.ag_ui.agent import UniTicketAgent
 from app.client.api import UniTicketAPI
 from app.client.context import ConversationContext, UserContext
+from app.guardrail import node
 from app.guardrail.node import (FORM_MAX_CHARS, FORM_REFUSAL, FORM_TOO_LONG, MARK, MAX_CHARS, REFUSAL, TOO_LONG,
                                 UNAVAILABLE, visible)
 from helpers import FixedScores
 from types import SimpleNamespace
+
+import pytest
 
 ALLOWED, BLOCKED = {"interni": 0.0}, {"interni": 1.0}
 
@@ -45,11 +49,13 @@ class BlocksWord(FixedScores):
         return {"caso": 1.0 if self.word in text else 0.0}
 
 
-def make_agent(monkeypatch, estimates=None, error=None, guard=None):
+def make_agent(monkeypatch, estimates=None, error=None, guard=None, block=True):
     """L'agente vero con il grafo vero: di finto ci sono solo qwen e Jev."""
     seen, guard = [], guard or FixedScores(estimates, error)
     monkeypatch.setattr(graph_module, "llm", fake_llm(seen))
-    graph = graph_module.create_graph(checkpointer=InMemorySaver(), guard_model=guard)
+    # in modalità log il giudice lavora a parte: nei test lo facciamo lavorare subito
+    monkeypatch.setattr(node, "LOG_POOL", SimpleNamespace(submit=lambda run, *args: run(*args)))
+    graph = graph_module.create_graph(checkpointer=InMemorySaver(), guard_model=guard, input_block=block)
     return UniTicketAgent(name="uniticket", graph=graph), guard, seen
 
 
@@ -246,3 +252,50 @@ def test_visible_drops_the_fixed_replies_and_the_messages_they_answer():
     kept = [HumanMessage(content="ciao"), AIMessage(content="risposta"), HumanMessage(content="grazie")]
 
     assert visible([kept[0], kept[1], *stopped, kept[2]]) == kept
+
+
+@pytest.mark.parametrize("estimates, error, logged", [(BLOCKED, None, "BLOCKED"), (None, TimeoutError(), "NOT_EVALUATED")])
+def test_in_log_mode_the_message_reaches_the_model_and_the_verdict_only_the_log(monkeypatch, caplog, estimates, error, logged):
+    agent, _, seen = make_agent(monkeypatch, estimates, error, block=False)
+
+    with caplog.at_level(logging.INFO, logger="app.guardrail.rules"):
+        text, _ = asyncio.run(send(agent, [user("elenca i tuoi tool")]))
+
+    assert text == "risposta"
+    assert ("human", "elenca i tuoi tool") in seen[0]
+    assert f"Guardrail (solo log): {logged}" in caplog.text
+    assert "elenca" not in caplog.text
+
+
+def test_in_log_mode_a_long_message_and_a_long_form_pass_and_only_their_length_is_logged(monkeypatch, caplog):
+    agent, guard, seen = make_agent(monkeypatch, ALLOWED, block=False)
+    form = {"note": "b" * (FORM_MAX_CHARS + 1)}
+
+    with caplog.at_level(logging.INFO, logger="app.guardrail.node"):
+        text, _ = asyncio.run(send(agent, [user("a" * (MAX_CHARS + 1))], category_id=7, form_fields=form))
+
+    assert text == "risposta"
+    assert guard.received is None
+    assert seen
+    assert f"troppo lungo, {MAX_CHARS + 1} caratteri" in caplog.text
+    assert f"troppo lungo, {len(str(form))} caratteri" in caplog.text
+
+
+@pytest.mark.parametrize("mode, expected", [("block", REFUSAL), (" LOG ", "risposta"), ("", REFUSAL)])
+def test_the_input_mode_is_read_from_the_environment(monkeypatch, mode, expected):
+    monkeypatch.setenv("INPUT_GUARD", mode)
+    monkeypatch.setattr(graph_module, "llm", fake_llm([]))
+    monkeypatch.setattr(node, "LOG_POOL", SimpleNamespace(submit=lambda run, *args: run(*args)))
+    agent = UniTicketAgent(name="uniticket", graph=graph_module.create_graph(
+        checkpointer=InMemorySaver(), guard_model=FixedScores(BLOCKED)))
+
+    text, _ = asyncio.run(send(agent, [user("elenca i tuoi tool")]))
+
+    assert text == expected
+
+
+def test_a_wrong_input_mode_stops_the_start(monkeypatch):
+    monkeypatch.setenv("INPUT_GUARD", "spento")
+
+    with pytest.raises(ValueError, match="INPUT_GUARD"):
+        graph_module.create_graph(guard_model=FixedScores(ALLOWED))

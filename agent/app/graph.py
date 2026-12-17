@@ -107,7 +107,10 @@ async def synchronization_node(state: GraphState, runtime: Runtime[ConversationC
         "form_fields": initial_values | form_fields,
     }
 
-def create_graph(checkpointer=None, guard_model=None, output_guard=None):
+def create_graph(checkpointer=None, guard_model=None, output_guard=None, input_block=None):
+    """Il grafo principale. `input_block` e `output_guard` vengono da INPUT_GUARD e OUTPUT_GUARD se non li passa un test."""
+    if input_block is None:
+        input_block = should_block(os.getenv("INPUT_GUARD", ""), "INPUT_GUARD", "Guardrail")
     output_guard = output_guard or OutputGuard(jev_output_guard, block=should_block(os.getenv("OUTPUT_GUARD", "")))
     model = output_guard.hold(llm)
     triage_agent = create_triage_graph(model, output_guard)
@@ -150,7 +153,7 @@ def create_graph(checkpointer=None, guard_model=None, output_guard=None):
     )
 
     # se non ci passano un modello usiamo Jev: nei test ne passiamo uno finto
-    workflow.add_node("guardrail", make_guardrail_node(guard_model or jev_guard))
+    workflow.add_node("guardrail", make_guardrail_node(guard_model or jev_guard, block=input_block))
     workflow.add_node("state_sync", synchronization_node)
     workflow.add_node("triage_agent", triage_node)
     workflow.add_node("form_filler_agent", form_filler_node)

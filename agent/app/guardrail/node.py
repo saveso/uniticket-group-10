@@ -3,9 +3,15 @@
 Guardiamo l'ultimo messaggio dell'utente: se non passa rispondiamo noi con un testo fisso e l'agente non parte.
 Il messaggio fermato resta nella cronologia, ma nei turni dopo non lo facciamo più leggere al modello.
 Guardiamo anche quello che l'utente ha scritto nel modulo aperto, perché arriva al modello pure quello.
+
+Con INPUT_GUARD si sceglie cosa fare, come con OUTPUT_GUARD per le risposte:
+- `block`, il default: quello che non passa riceve una risposta fissa e l'agente non parte;
+- `log`: passa tutto, anche i testi troppo lunghi, e il verdetto finisce solo nel log, senza far aspettare l'utente.
 """
 
+import logging
 from asyncio import to_thread
+from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 from langchain.agents.middleware import AgentMiddleware
@@ -15,12 +21,16 @@ from langgraph.runtime import Runtime
 
 from .rules import GuardModel, Verdict, judge
 
+logger = logging.getLogger(__name__)
+
 # oltre questa lunghezza non chiamiamo nemmeno Jev
 MAX_CHARS = 2000
 # per il modulo il limite è più alto, una descrizione può essere lunga
 FORM_MAX_CHARS = 10000
 # lo mettiamo sulle nostre risposte fisse, per riconoscerle nei turni dopo
 MARK = "guardrail"
+# in modalità log giudichiamo pochi messaggi alla volta, così quelli degli altri utenti non restano in coda
+LOG_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="input-guard")
 
 # le risposte sono uguali per tutti i casi, così non diciamo quale controllo è scattato
 REFUSAL = ("Non posso aiutarti con questa richiesta. Posso aiutarti a trovare il servizio giusto o a capire "
@@ -97,10 +107,23 @@ async def reply_for(model: GuardModel, text: str, max_chars: int, too_long: str,
     return {Verdict.BLOCKED: refusal, Verdict.NOT_EVALUATED: UNAVAILABLE}.get(verdict)
 
 
-def make_guardrail_node(model: GuardModel):
-    """Crea il nodo con il modello che gli passiamo: Jev, oppure uno finto nei test."""
+def log_only(model: GuardModel, text: str, max_chars: int) -> None:
+    """In modalità log: il verdetto che avremmo dato, solo nel log. Del testo scriviamo solo la lunghezza."""
+    if len(text) > max_chars:
+        logger.info("Guardrail (solo log): troppo lungo, %d caratteri", len(text))
+    else:
+        judge(model, text, label="Guardrail (solo log)")
+
+
+def make_guardrail_node(model: GuardModel, block: bool = True):
+    """Crea il nodo con il modello che gli passiamo: Jev, oppure uno finto nei test. Con block falso non ferma niente."""
 
     async def guardrail_node(state, runtime: Runtime) -> dict:
+        if not block:
+            for text, max_chars in ((new_user_text(state["messages"]), MAX_CHARS), (form_text(state), FORM_MAX_CHARS)):
+                if text:
+                    LOG_POOL.submit(log_only, model, text, max_chars)
+            return {}
         reply = await reply_for(model, new_user_text(state["messages"]), MAX_CHARS, TOO_LONG, REFUSAL)
         if reply is None:
             # il messaggio va bene, ma controlliamo anche il modulo: Jev lo chiamiamo una seconda volta

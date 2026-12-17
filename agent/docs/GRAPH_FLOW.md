@@ -22,6 +22,16 @@ Without an open form, `state_sync` selects triage. With an open form, it loads t
 values and uses the active agent, defaulting to the form filler if none has been selected yet.
 A handoff changes `current_agent` and returns to `state_sync` in the same turn.
 
+## Input guardrail
+
+The `guardrail` node judges the new user text (at most 2000 characters) and the values typed in the open form (at most
+10000). `INPUT_GUARD` chooses what happens:
+
+- `block` (default): a text that does not pass, that is too long, or that the judge cannot check gets a fixed reply,
+  and the agent does not run.
+- `log`: everything reaches the agent. The judge runs in the background and only its verdict, or the length of a text
+  that is too long, goes to the log.
+
 ## Output guardrail
 
 Both agents give every model answer to [OutputGuard](../app/guardrail/output.py) in the same step that calls

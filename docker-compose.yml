@@ -62,6 +62,7 @@ services:
       JEV_API_KEY: ${JEV_API_KEY:-}
       JEV_TIMEOUT: ${JEV_TIMEOUT:-60}
       GUARD_TIMEOUT: ${GUARD_TIMEOUT:-10}
+      INPUT_GUARD: ${INPUT_GUARD:-block}
       OUTPUT_GUARD: ${OUTPUT_GUARD:-block}
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
     depends_on:

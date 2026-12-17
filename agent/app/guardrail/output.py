@@ -22,7 +22,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 
 from ..client.context import UserContext
 from .node import UNAVAILABLE, new_user_text
-from .rules import GuardModel, Verdict, judge
+from .rules import GuardModel, Verdict, judge, should_block  # noqa: F401 (should_block si importa anche da qui)
 
 logger = logging.getLogger(__name__)
 
@@ -36,14 +36,6 @@ BLOCK_ANSWER_FROM = 0.5
 HOLD = {"emit-messages": False, "emit-tool-calls": False}
 # in modalità log giudichiamo poche risposte alla volta, così i messaggi degli altri utenti non restano in coda
 LOG_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="output-guard")
-
-def should_block(mode: str) -> bool:
-    """Legge OUTPUT_GUARD. Con un valore sbagliato non partiamo, altrimenti crederemmo di bloccare senza farlo."""
-    mode = mode.strip().lower() or "block"
-    if mode not in ("log", "block"):
-        raise ValueError(f"OUTPUT_GUARD può essere log o block, non {mode!r}")
-    logger.info("Guardrail output: modalità %s", mode)
-    return mode == "block"
 
 def button(suggestion) -> str:
     """Una risposta rapida scritta come un pulsante. Con il dizionario così com'è, Jev bloccava anche quelle innocue."""
