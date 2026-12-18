@@ -93,16 +93,18 @@ tests/              # Verifiche del widget, della demo e della separazione delle
 ## Incorporamento in Django
 
 ```django
-{% load static %}
-<link rel="stylesheet" href="{% static 'chat/vendor/assistant-ui.css' %}">
+{% load assistant_static %}
+<link rel="stylesheet" href="{% versioned_static 'chat/vendor/assistant-ui.css' %}">
 <div id="assistant-widget" data-language="it"
      data-agui-url="/api/assistant">
   <div hidden>{% csrf_token %}</div>
 </div>
-<script src="{% static 'chat/vendor/assistant-ui.js' %}" defer></script>
+<script src="{% versioned_static 'chat/vendor/assistant-ui.js' %}" type="module"></script>
 ```
 
-Il bundle monta automaticamente il widget.
+Il bundle monta automaticamente il widget. `versioned_static` è come `static`, ma aggiunge `?v=` con la versione del
+file (i primi 12 caratteri del suo SHA-256): dopo un aggiornamento l'indirizzo cambia e il browser scarica il widget
+nuovo, invece di usare per ore la copia che ha già.
 
 HTMX è fornito dalla pagina Django (stiamo dando per scontato che non lo toglieranno). Le card aggiornano `#assistant-page-content` e mantengono `#assistant-root` come target di sincronizzazione. Il widget deve restare fuori dal contenuto sostituito.
 

@@ -1,7 +1,7 @@
-{% load static i18n %}
+{% load i18n assistant_static %}
 {% get_current_language as WIDGET_LANGUAGE %}
-<link rel="stylesheet" href="{% static 'chat/vendor/assistant-ui.css' %}?v=ag-ui-1">
+<link rel="stylesheet" href="{% versioned_static 'chat/vendor/assistant-ui.css' %}">
 <div id="assistant-widget" class="assistant-widget" data-language="{{ WIDGET_LANGUAGE }}" data-agui-url="/api/assistant">
     <div hidden>{% csrf_token %}</div>
 </div>
-<script src="{% static 'chat/vendor/assistant-ui.js' %}" type="module"></script>  // type="module" abilita import ed export.
+<script src="{% versioned_static 'chat/vendor/assistant-ui.js' %}" type="module"></script>  // type="module" abilita import ed export.
