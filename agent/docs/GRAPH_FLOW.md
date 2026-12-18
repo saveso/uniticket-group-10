@@ -103,6 +103,14 @@ What is missing is computed by the code, not by the model. Before every model ca
 The code in `app/forms/` does not depend on LangGraph: [values.py](../app/forms/values.py) checks and converts the values that
 `set_field` writes.
 
+### Saying it filled the form is not filling it
+
+The model sometimes writes "I filled in the form" with the list of values but calls no `set_field`, and nothing is
+in the form. [CheckClaims](../app/agents/form_filler.py) looks at the answer that ends the turn: if it says it filled
+fields or attached the document, the form still has something to do and the matching tool was not called in this turn,
+the model gets its answer back with a note, once, and its new answer, with the tool calls, takes the place of the
+first. With `OUTPUT_GUARD=block` the user never sees the wrong sentence; with `log` it was already streamed.
+
 ## A document as a source of data
 
 With a form open, the widget lets the user attach a PDF. Django (`POST /api/assistant/document/`,

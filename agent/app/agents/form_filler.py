@@ -2,13 +2,14 @@
 """Costruisce l'agente che aiuta a compilare il modulo aperto."""
 
 import logging
+import re
 from typing import Annotated, Any
 
 import httpx
 from langchain.agents import AgentState, create_agent
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage
 
 from ..client.context import ConversationContext
 from ..forms.progress import form_progress, status_text
@@ -152,6 +153,70 @@ class ShowProgress(AgentMiddleware):
         return [f"{error.field} | {labels.get(error.field, 'form')} | {error.message}" for error in result.errors]
 
 
+# Quello che una risposta può dire di aver fatto, e il tool che lo fa davvero.
+CLAIMS = {
+    "set_field": re.compile(r"\bho (compilato|inserito|scritto|aggiunto|riempito|impostato|selezionato)\b"
+                            r"|\bI(?: have|'ve)? (filled|entered|added|set|selected)\b", re.IGNORECASE),
+    "attach_document": re.compile(r"\bho allegato\b|\bI(?: have|'ve)? attached\b", re.IGNORECASE),
+}
+CLAIM_NOT_DONE = ("You wrote that you {done}, but in this turn you did not call {tools}: nothing has changed in the "
+                  "form. Call {tools} now for what you wrote, then answer in a few words.")
+DONE = {"set_field": "filled fields", "attach_document": "attached the document"}
+
+
+def claims(text: str, pattern: re.Pattern) -> bool:
+    """Se il testo dice di aver fatto la cosa: "non ho compilato" o "non l'ho allegato" non contano."""
+    return any("non " not in text[max(0, match.start() - 6):match.start()].lower() for match in pattern.finditer(text))
+
+
+def called_in_turn(messages: list[AnyMessage]) -> set[str]:
+    """I tool chiamati in questo turno, dopo l'ultimo messaggio dell'utente."""
+    called = set()
+    for message in reversed(messages):
+        if isinstance(message, HumanMessage):
+            break
+        if isinstance(message, AIMessage):
+            called.update(call["name"] for call in message.tool_calls)
+    return called
+
+
+def unbacked_claims(messages: list[AnyMessage], answer: AIMessage, progress) -> list[str]:
+    """I tool che la risposta finale dice di aver usato senza averli chiamati in questo turno.
+
+    Contano solo se il modulo ha ancora qualcosa da fare: a modulo completo "ho compilato tutto" è vero.
+    """
+    if answer.tool_calls:  # la risposta va avanti con i tool: giudichiamo solo quella che chiude il turno
+        return []
+    pending = {"set_field": bool(progress.to_ask or progress.to_confirm),
+               "attach_document": any(item["type"] == "file" for item in progress.on_the_page)}
+    called = called_in_turn(messages)
+    return [tool for tool, claim in CLAIMS.items()
+            if pending[tool] and tool not in called and claims(answer.text, claim)]
+
+
+class CheckClaims(AgentMiddleware):
+    """Se la risposta dice di aver compilato o allegato senza aver chiamato il tool, glielo diciamo una volta.
+
+    Il modello a volte scrive "ho compilato…" con l'elenco dei valori, ma senza chiamare set_field: nel modulo non c'è
+    niente. Gli mostriamo la sua risposta con una nota, e la nuova risposta, con le chiamate ai tool, prende il suo posto.
+    """
+
+    async def awrap_model_call(self, request, handler):
+        response = await handler(request)
+        schema = request.state.get("form_schema") or {}
+        if "fields" not in schema:
+            return response
+        answer = response.result[-1]
+        missing = unbacked_claims(request.messages, answer,
+                                  form_progress(schema, request.state.get("form_fields") or {}))
+        if not missing:
+            return response
+        logger.warning("La risposta dice di aver usato %s senza chiamarli: glielo diciamo", missing)
+        note = SystemMessage(content=CLAIM_NOT_DONE.format(done=" and ".join(DONE[tool] for tool in missing),
+                                                           tools=" and ".join(missing)))
+        return await handler(request.override(messages=[*request.messages, answer, note]))
+
+
 def create_form_filler_agent(model: BaseChatModel, output_guard: OutputGuard):
     """Configura il form filler con il suo prompt, i suoi tool e il contesto."""
     return create_agent(
@@ -160,7 +225,9 @@ def create_form_filler_agent(model: BaseChatModel, output_guard: OutputGuard):
         system_prompt=FORM_FILLER_SYSTEM_PROMPT,
         state_schema=FormFillerState,
         context_schema=ConversationContext,
-        # Giudica le risposte del modello, esclude i messaggi fermati dal guardrail, dice a che punto è il modulo
-        # e, se il modello chiude il turno senza scrivere niente, gli chiede di rispondere.
-        middleware=[CheckAnswer(output_guard), HideStopped(), ShowProgress(), AnswerWithText(not output_guard.block)],
+        # Giudica le risposte del modello, esclude i messaggi fermati dal guardrail, dice a che punto è il modulo,
+        # controlla che non dica di aver compilato o allegato senza averlo fatto e, se chiude il turno senza scrivere
+        # niente, gli chiede di rispondere.
+        middleware=[CheckAnswer(output_guard), HideStopped(), ShowProgress(), CheckClaims(),
+                    AnswerWithText(not output_guard.block)],
     )
