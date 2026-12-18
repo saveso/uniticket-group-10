@@ -8,6 +8,7 @@ import {
   reduceFieldUpdate,
 } from "../src/django/use-ticket-form.ts";
 import { createI18n } from "../src/i18n/index.tsx";
+import { releaseModalLock } from "../src/django/htmx.ts";
 import { DOCUMENT_URL, readDocument } from "../src/django/document.ts";
 import {
   attachFileToField,
@@ -308,3 +309,48 @@ test("attachFileToField puts the chat document in the form's file field, with a 
   assert.equal(readAttachResult('{"ok": false}'), null);
 });
 
+test("releaseModalLock gives the page its scroll back when the confirmation dialog is gone", () => {
+  const page = ({ open = false, locked = true, attributes = {}, style = {} } = {}) => {
+    const classes = new Set(locked ? ["modal-open", "pagina"] : ["pagina"]);
+    const body = {
+      attributes: { ...attributes },
+      styles: { overflow: "hidden", "padding-right": "15px", ...style },
+      classes,
+      classList: { contains: (name) => classes.has(name), remove: (name) => classes.delete(name) },
+      style: {
+        setProperty: (name, value) => (body.styles[name] = value),
+        removeProperty: (name) => delete body.styles[name],
+      },
+      getAttribute: (name) => (name in body.attributes ? body.attributes[name] : null),
+      removeAttribute: (name) => delete body.attributes[name],
+    };
+    const backdrop = { removed: false, remove: () => (backdrop.removed = true) };
+    const doc = {
+      body,
+      querySelector: (selector) => (selector === ".modal.show" && open ? {} : null),
+      querySelectorAll: (selector) => (selector === ".modal-backdrop" ? [backdrop] : []),
+    };
+    return { doc, body, backdrop };
+  };
+
+  const gone = page();
+  releaseModalLock(gone.doc);
+  assert.deepEqual(gone.body.styles, {});
+  assert.deepEqual([...gone.body.classes], ["pagina"]);
+  assert.equal(gone.backdrop.removed, true);
+
+  const saved = page({ attributes: { "data-bs-overflow": "auto" } });
+  releaseModalLock(saved.doc);
+  assert.deepEqual(saved.body.styles, { overflow: "auto" });
+  assert.deepEqual(saved.body.attributes, {});
+
+  const open = page({ open: true });
+  releaseModalLock(open.doc);
+  assert.equal(open.body.styles.overflow, "hidden");
+  assert.equal(open.backdrop.removed, false);
+
+  const free = page({ locked: false, style: { overflow: "scroll" } });
+  releaseModalLock(free.doc);
+  assert.equal(free.body.styles.overflow, "scroll");
+  assert.equal(free.backdrop.removed, false);
+});

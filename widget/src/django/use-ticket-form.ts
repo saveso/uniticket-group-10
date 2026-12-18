@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useI18n } from "../i18n";
-import { registerTicketSwap } from "./htmx";
+import { registerTicketSwap, releaseModalLock } from "./htmx";
 
 export const FIELD_UPDATE_EVENT = "FIELD_UPDATE_EVENT";
 
@@ -161,6 +161,8 @@ export function useTicketForm() {
     const events: Record<string, EventListener> = {
       [FIELD_UPDATE_EVENT]: onFieldUpdate,
       "htmx:afterSwap": loaded,
+      // dopo l'invio dalla finestra di conferma il body resterebbe senza scroll
+      "htmx:afterSettle": () => releaseModalLock(),
       "htmx:historyRestore": loaded,
       "htmx:beforeSend": start,
       "htmx:afterRequest": finished,
