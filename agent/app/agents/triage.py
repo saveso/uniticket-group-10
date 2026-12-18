@@ -15,6 +15,7 @@ from ..conversation import find_result
 from ..guardrail.node import visible
 from ..guardrail.output import OutputGuard
 from ..tools.triage import suggest_tickets, triage_tools
+from .answer import with_text
 from .departments import department_list
 
 
@@ -100,6 +101,9 @@ def create_triage_graph(model: BaseChatModel, output_guard: OutputGuard):
         bound_model = model.bind_tools(triage_tools)
         messages = [SystemMessage(content=TRIAGE_SYSTEM_PROMPT), *visible(state["messages"])]
         response = await bound_model.ainvoke(messages, config=config)
+        # se chiude il turno senza scrivere niente gli chiediamo di rispondere, senza tool
+        response = await with_text(messages, response, lambda asked: model.ainvoke(asked, config=config),
+                                   emit=not output_guard.block)
         # prima di metterla nello state giudichiamo: se blocchiamo, i tool non partono proprio
         return {"messages": [await output_guard.check(messages, response, runtime.context.user)]}
 

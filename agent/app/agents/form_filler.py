@@ -15,6 +15,7 @@ from ..forms.progress import form_progress, status_text
 from ..guardrail.node import HideStopped
 from ..guardrail.output import CheckAnswer, OutputGuard
 from ..tools.form_filler import form_filler_tools
+from .answer import AnswerWithText
 
 logger = logging.getLogger(__name__)
 
@@ -154,6 +155,7 @@ def create_form_filler_agent(model: BaseChatModel, output_guard: OutputGuard):
         system_prompt=FORM_FILLER_SYSTEM_PROMPT,
         state_schema=FormFillerState,
         context_schema=ConversationContext,
-        # Giudica le risposte del modello, esclude i messaggi fermati dal guardrail e dice a che punto è il modulo.
-        middleware=[CheckAnswer(output_guard), HideStopped(), ShowProgress()],
+        # Giudica le risposte del modello, esclude i messaggi fermati dal guardrail, dice a che punto è il modulo
+        # e, se il modello chiude il turno senza scrivere niente, gli chiede di rispondere.
+        middleware=[CheckAnswer(output_guard), HideStopped(), ShowProgress(), AnswerWithText(not output_guard.block)],
     )

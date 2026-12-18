@@ -47,6 +47,15 @@ the model. The judge reads the last user message with everything the user would 
 Separately, [SaferAgent](../app/ag_ui/agent.py) removes from the events what the widget does not use: the
 messages in the state, the model name and the results of every tool except `suggest_tickets` and `set_field`.
 
+## An answer to read
+
+A model can end its turn without writing anything: with no text and no tool call, or calling only the quick replies,
+which end the turn in the form filler. The user would see an empty message. Before the output guard, both agents give
+the answer to [with_text](../app/agents/answer.py): if nothing has been written to the user since their last message,
+the model is asked once more, without tools, to answer in a few words. The quick replies of the first answer stay.
+If it still writes nothing, the user gets a fixed reply. Every model answer leaves a line in the log with the length
+of its text and the names of the tools it calls, never the text itself.
+
 ## Triage
 
 [create_triage_graph()](../app/agents/triage.py) calls the model and runs the requested tools.
