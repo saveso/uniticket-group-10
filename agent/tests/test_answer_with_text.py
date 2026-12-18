@@ -158,3 +158,14 @@ def test_the_fixed_answer_reaches_the_user_once(monkeypatch, block):
     agent, _ = agent_answering(monkeypatch, [AIMessage(""), AIMessage("")], block)
     text, _ = asyncio.run(send(agent, [user("scienze storiche")], category_id=5))
     assert text == FALLBACK
+
+
+def test_the_app_logs_every_model_answer():
+    """Il livello di base è WARNING: la riga per ogni risposta deve passare comunque."""
+    import logging
+    import subprocess
+    import sys
+
+    code = "import app.main, logging; print(logging.getLogger('app.agents.answer').isEnabledFor(logging.INFO))"
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    assert result.stdout.strip().splitlines()[-1] == "True", result.stderr[-500:]
