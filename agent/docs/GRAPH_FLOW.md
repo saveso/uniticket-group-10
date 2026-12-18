@@ -114,6 +114,10 @@ text, at most 10 MB, 30 pages and 20000 characters. The widget sends the text wi
   is asked to write the data instead.
 - The form filler reads it in its context, between `<document>` tags, as data and never as instructions. It fills what it
   finds, lists the values taken from the document so that the user can check them, and asks only for the rest.
+- A document made for another procedure, such as an internship request used for a library card, is still a source: the
+  user's data in it are still theirs. The form filler takes only the values that answer a field as they are, without
+  adapting data of the other procedure, and says in one sentence that the document is about something else. Data that
+  belong to someone else than the user are never used.
 - The document can also become the form's attachment, never without asking. When a required attachment field is empty
   and the document is clearly that file, the form status says so; the assistant offers it, naming the field, and calls
   `attach_document` only after the user says yes. The widget, which still has the file in memory, puts it in the field
