@@ -5,7 +5,7 @@ import re
 from typing import Annotated, Any
 
 import httpx
-from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 from langgraph.prebuilt import ToolRuntime
 from langgraph.types import Command
@@ -169,26 +169,38 @@ async def triage_handoff(runtime: ToolRuntime[ConversationContext]):
     )
 
 
-# Un "sì" o una richiesta di allegare: "si" da solo conta solo all'inizio o prima di una virgola o di un punto,
-# per non confonderlo con "si trova"; "ti ho allegato un documento" non è una richiesta.
-AGREES = re.compile(r"\bsì\b|^\s*si\b|\bsi[,.!]|\b(ok|okay|certo|va bene|d'accordo|procedi|fallo|"
-                    r"allega(?:lo|la|li|le)?|allegarlo|allegala|alleghi(?:lo|la)?|yes|sure|go ahead|please do|"
-                    r"attach(?: it)?)\b", re.IGNORECASE)
+# "Non allegarlo", "lo allego io", "don't attach it": l'utente non vuole che il documento finisca nel modulo.
+# "Ti ho allegato un documento" o "non ho allegato niente" non sono un no.
+REFUSES = re.compile(r"\bnon\s+(?:(?:lo|la|li|le)\s+)?(?:alleg|caric)\w*"
+                     r"|\b(?:lo|la|li|le)\s+(?:allego|aggiungo|carico)\s+io\b"
+                     r"|\bio\s+(?:lo|la|li|le)\s+(?:allego|aggiungo|carico)\b"
+                     r"|\b(?:don'?t|do not)\s+attach|\bI(?:'ll| will)\s+(?:attach|add|upload)\s+it\b", re.IGNORECASE)
+NO = re.compile(r"^\W*no\b", re.IGNORECASE)
+PROPOSAL = re.compile(r"(?:alleg|attach)[^.!?]*\?", re.IGNORECASE)
 
 
-def user_agreed(messages) -> bool:
-    """Se l'ultimo messaggio dell'utente dice sì o chiede di allegare."""
-    last = next((message for message in reversed(messages or []) if isinstance(message, HumanMessage)), None)
-    return bool(last and AGREES.search(last.text))
+def user_refused(messages) -> bool:
+    """Se l'ultimo messaggio dell'utente dice di non allegare, o dice no alla proposta di allegare."""
+    messages = list(messages or [])
+    last = next((i for i in range(len(messages) - 1, -1, -1) if isinstance(messages[i], HumanMessage)), None)
+    if last is None:
+        return False
+    text = messages[last].text
+    if REFUSES.search(text):
+        return True
+    asked = next((m for m in reversed(messages[:last]) if isinstance(m, AIMessage) and m.text.strip()), None)
+    return bool(NO.match(text) and asked and PROPOSAL.search(asked.text))
 
 
 @tool(parse_docstring=True)
 async def attach_document(field_id: str, runtime: ToolRuntime[ConversationContext]):
     """Allega il documento che l'utente ha dato in chat a un campo allegato del modulo aperto.
 
-    Usalo solo se l'utente lo chiede o dice di sì alla proposta di allegarlo in quel campo, anche quando il documento
-    non sembra il file che il campo chiede: la scelta è dell'utente. Il file lo mette
-    nella pagina il widget: se non ci riesce, al messaggio dopo l'allegato risulta di nuovo mancante.
+    Se il documento è chiaramente il file che il campo chiede, usalo subito, senza chiedere, e dillo nella risposta
+    nominando il campo; se non ne sei sicuro, chiedi prima all'utente. Usalo anche quando è l'utente a chiederlo, pure
+    se il documento non sembra il file che il campo chiede: la scelta è dell'utente. Mai se l'utente ha detto di non
+    allegarlo. Il file lo mette nella pagina il widget: se non ci riesce, al messaggio dopo l'allegato risulta di nuovo
+    mancante.
 
     Args:
         field_id: Identificativo del campo allegato (tipo file) del modulo aperto.
@@ -196,10 +208,10 @@ async def attach_document(field_id: str, runtime: ToolRuntime[ConversationContex
     document = runtime.state.get("document")
     if not document:
         return {"ok": False, "field_id": field_id, "error": "L'utente non ha dato nessun documento in questa chat."}
-    if not user_agreed(runtime.state.get("messages")):
-        # la regola "mai senza chiedere" non dipende dal modello: senza un sì nell'ultimo messaggio non si allega
+    if user_refused(runtime.state.get("messages")):
+        # un no dell'utente non dipende dal modello: se l'ultimo messaggio dice di non allegarlo, non si allega
         return {"ok": False, "field_id": field_id,
-                "error": "L'utente non ha ancora detto di allegarlo: chiediglielo, nominando il campo."}
+                "error": "L'utente ha detto di non allegarlo: lo aggiunge dalla pagina, se vuole."}
     fields = (runtime.state.get("form_schema") or {}).get("fields") or []
     attachments = [item for item in fields if item.get("type") == "file" and not item.get("disabled")]
     if str(field_id) not in {item["id"] for item in attachments}:

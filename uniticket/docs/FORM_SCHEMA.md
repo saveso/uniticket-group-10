@@ -60,7 +60,7 @@ Si applicano i criteri di lettura del catalogo. I limiti per creare una richiest
 
 Un campo disabilitato ha anche `disabled: true`. Una tabella ha tipo `array` e un elenco `fields` con le colonne. I campi composti mantengono gli ID dei sotto-campi creati da UniTicket. I CAPTCHA sono esclusi.
 
-Gli allegati hanno tipo `file`: l'agente non li compila, ma deve dire all'utente quali caricare.
+Gli allegati hanno tipo `file`: l'agente dice all'utente quali caricare. L'unico file che può mettere lui è il documento che l'utente ha dato in chat (`attach_document`, vedi [GRAPH_FLOW.md](../../agent/docs/GRAPH_FLOW.md)).
 
 ## Vincoli
 

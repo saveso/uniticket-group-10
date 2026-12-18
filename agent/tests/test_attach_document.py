@@ -22,10 +22,10 @@ SCHEMA = {"fields": [
 ]}
 
 
-YES = [HumanMessage("Ti ho allegato un documento"), AIMessage("Vuoi che lo alleghi al contratto?"), HumanMessage("sì")]
+FIRST = [HumanMessage("Ti ho allegato un documento: compila il modulo con quello che trovi lì.")]
 
 
-def attach(field_id, document=CONTRACT, schema=SCHEMA, messages=YES):
+def attach(field_id, document=CONTRACT, schema=SCHEMA, messages=FIRST):
     runtime = SimpleNamespace(state={"document": document, "form_schema": schema, "form_fields": {},
                                      "messages": messages}, tool_call_id="call-attach")
     return asyncio.run(form_filler.attach_document.coroutine(field_id, runtime))
@@ -54,14 +54,17 @@ def test_without_a_document_there_is_nothing_to_attach():
     assert "documento" in result["error"]
 
 
-def test_the_assistant_is_told_it_may_offer_the_document_only_when_there_is_an_attachment_field():
+def test_the_assistant_is_told_it_may_attach_the_document_only_when_there_is_an_attachment_field():
     with_field = status_text(form_progress(SCHEMA, {}), {}, document="contratto.pdf")
     without_document = status_text(form_progress(SCHEMA, {}), {})
     no_field = status_text(form_progress({"fields": SCHEMA["fields"][:1]}, {}), {}, document="contratto.pdf")
 
-    assert "«contratto.pdf»" in with_field and "only after the user says yes or asks for it" in with_field
-    # se lo chiede l'utente si allega anche un documento che non sembra il file richiesto
+    assert "«contratto.pdf»" in with_field
+    # chiaramente il file richiesto: subito, dicendolo; nel dubbio si chiede; se lo chiede l'utente, anche un altro file
+    assert "attach it now, without asking, and say so in your answer, naming the field" in with_field
+    assert "If you are not sure that it is the right file, ask the user" in with_field
     assert "If the user asks you to attach it, do it" in with_field
+    assert "do not attach it" in with_field
     assert "never in this chat" not in with_field
     assert "attach_document" not in without_document
     assert "attach_document" not in no_field
@@ -79,16 +82,26 @@ def test_the_widget_gets_the_result_and_a_refusal_only_as_not_applied():
     assert for_browser(event("call-no", '{"ok": false, "error": "Non è un campo allegato"}'), names).content == NOT_APPLIED
 
 
-@pytest.mark.parametrize("last, agreed", [
-    ("sì", True), ("Si, allegalo pure.", True), ("ok", True), ("allegalo comunque", True), ("allega anche il file", True),
-    ("yes, attach it", True), ("va bene", True),
-    ("Ti ho allegato un documento: compila il modulo con quello che trovi lì.", False),
-    ("il documento si trova in allegato", False), ("no, lo aggiungo io", False),
+PROPOSAL = AIMessage("Il documento sembra il contratto: vuoi che lo alleghi nel campo «Contratto in essere»?")
+
+
+@pytest.mark.parametrize("messages", [
+    FIRST,  # chiaramente il file richiesto: si allega subito, senza un sì
+    [*FIRST, PROPOSAL, HumanMessage("sì")],
+    [*FIRST, PROPOSAL, HumanMessage("Si, allegalo pure.")],
+    [*FIRST, AIMessage("Ho compilato il titolare. Hai altri contratti?"), HumanMessage("no")],
+    [HumanMessage("Non ho allegato niente prima, ecco il contratto: allegalo")],
+    [HumanMessage("il documento si trova in allegato")],
+], ids=["first message", "yes", "yes and asks", "no to another question", "non ho allegato", "in allegato"])
+def test_the_document_can_be_attached_without_a_yes(messages):
+    assert isinstance(attach("contratto", messages=messages), Command)
+
+
+@pytest.mark.parametrize("last", [
+    "no", "No grazie.", "non allegarlo", "Non lo allegare, compila e basta", "lo allego io dalla pagina",
+    "lo aggiungo io", "io lo carico dopo", "please don't attach it", "I'll add it myself",
 ])
-def test_the_document_is_attached_only_if_the_last_message_says_yes_or_asks_for_it(last, agreed):
-    result = attach("contratto", messages=[AIMessage("Vuoi che lo alleghi?"), HumanMessage(last)])
+def test_a_no_from_the_user_is_respected_whatever_the_model_does(last):
+    result = attach("contratto", messages=[*FIRST, PROPOSAL, HumanMessage(last)])
 
-    assert isinstance(result, Command) is agreed
-    if not agreed:
-        assert result["ok"] is False and "chiediglielo" in result["error"]
-
+    assert result["ok"] is False and "non allegarlo" in result["error"]
