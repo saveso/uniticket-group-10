@@ -55,6 +55,12 @@ services:
       UNITICKET_API_URL: http://uniticket:8000/api/
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.8:27b-mlx}
+      # con LLM_API_KEY l'agente usa OpenRouter (o un'altra API compatibile con OpenAI) al posto di Ollama
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-qwen/qwen4-35b-a3b}
+      LLM_PROVIDER: ${LLM_PROVIDER:-alibaba}
+      LLM_REASONING: ${LLM_REASONING:-}
       QDRANT_URL: http://qdrant:6333
       JEV_BASE_URL: ${JEV_BASE_URL:-http://host.docker.internal:11434}
       JEV_MODEL: ${JEV_MODEL:-autotrust-jev:35b}
