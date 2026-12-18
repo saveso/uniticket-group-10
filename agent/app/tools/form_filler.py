@@ -1,10 +1,11 @@
 """Tool per compilare e validare il modulo aperto."""
 
 import json
+import re
 from typing import Annotated, Any
 
 import httpx
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import HumanMessage, ToolMessage
 from langchain_core.tools import tool
 from langgraph.prebuilt import ToolRuntime
 from langgraph.types import Command
@@ -168,6 +169,19 @@ async def triage_handoff(runtime: ToolRuntime[ConversationContext]):
     )
 
 
+# Un "sì" o una richiesta di allegare: "si" da solo conta solo all'inizio o prima di una virgola o di un punto,
+# per non confonderlo con "si trova"; "ti ho allegato un documento" non è una richiesta.
+AGREES = re.compile(r"\bsì\b|^\s*si\b|\bsi[,.!]|\b(ok|okay|certo|va bene|d'accordo|procedi|fallo|"
+                    r"allega(?:lo|la|li|le)?|allegarlo|allegala|alleghi(?:lo|la)?|yes|sure|go ahead|please do|"
+                    r"attach(?: it)?)\b", re.IGNORECASE)
+
+
+def user_agreed(messages) -> bool:
+    """Se l'ultimo messaggio dell'utente dice sì o chiede di allegare."""
+    last = next((message for message in reversed(messages or []) if isinstance(message, HumanMessage)), None)
+    return bool(last and AGREES.search(last.text))
+
+
 @tool(parse_docstring=True)
 async def attach_document(field_id: str, runtime: ToolRuntime[ConversationContext]):
     """Allega il documento che l'utente ha dato in chat a un campo allegato del modulo aperto.
@@ -182,6 +196,10 @@ async def attach_document(field_id: str, runtime: ToolRuntime[ConversationContex
     document = runtime.state.get("document")
     if not document:
         return {"ok": False, "field_id": field_id, "error": "L'utente non ha dato nessun documento in questa chat."}
+    if not user_agreed(runtime.state.get("messages")):
+        # la regola "mai senza chiedere" non dipende dal modello: senza un sì nell'ultimo messaggio non si allega
+        return {"ok": False, "field_id": field_id,
+                "error": "L'utente non ha ancora detto di allegarlo: chiediglielo, nominando il campo."}
     fields = (runtime.state.get("form_schema") or {}).get("fields") or []
     attachments = [item for item in fields if item.get("type") == "file" and not item.get("disabled")]
     if str(field_id) not in {item["id"] for item in attachments}:

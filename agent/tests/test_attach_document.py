@@ -2,9 +2,12 @@
 
 import asyncio
 import json
+
+import pytest
 from types import SimpleNamespace
 
 from ag_ui.core import EventType, ToolCallResultEvent
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.types import Command
 
 from app.ag_ui.agent import NOT_APPLIED, SHOWN_RESULTS, for_browser
@@ -19,9 +22,12 @@ SCHEMA = {"fields": [
 ]}
 
 
-def attach(field_id, document=CONTRACT, schema=SCHEMA):
-    runtime = SimpleNamespace(state={"document": document, "form_schema": schema, "form_fields": {}},
-                              tool_call_id="call-attach")
+YES = [HumanMessage("Ti ho allegato un documento"), AIMessage("Vuoi che lo alleghi al contratto?"), HumanMessage("sì")]
+
+
+def attach(field_id, document=CONTRACT, schema=SCHEMA, messages=YES):
+    runtime = SimpleNamespace(state={"document": document, "form_schema": schema, "form_fields": {},
+                                     "messages": messages}, tool_call_id="call-attach")
     return asyncio.run(form_filler.attach_document.coroutine(field_id, runtime))
 
 
@@ -71,3 +77,18 @@ def test_the_widget_gets_the_result_and_a_refusal_only_as_not_applied():
     assert "attach_document" in SHOWN_RESULTS
     assert for_browser(event("call-ok", ok), names).content == ok
     assert for_browser(event("call-no", '{"ok": false, "error": "Non è un campo allegato"}'), names).content == NOT_APPLIED
+
+
+@pytest.mark.parametrize("last, agreed", [
+    ("sì", True), ("Si, allegalo pure.", True), ("ok", True), ("allegalo comunque", True), ("allega anche il file", True),
+    ("yes, attach it", True), ("va bene", True),
+    ("Ti ho allegato un documento: compila il modulo con quello che trovi lì.", False),
+    ("il documento si trova in allegato", False), ("no, lo aggiungo io", False),
+])
+def test_the_document_is_attached_only_if_the_last_message_says_yes_or_asks_for_it(last, agreed):
+    result = attach("contratto", messages=[AIMessage("Vuoi che lo alleghi?"), HumanMessage(last)])
+
+    assert isinstance(result, Command) is agreed
+    if not agreed:
+        assert result["ok"] is False and "chiediglielo" in result["error"]
+
