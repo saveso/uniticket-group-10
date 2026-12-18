@@ -113,10 +113,14 @@ first. With `OUTPUT_GUARD=block` the user never sees the wrong sentence; with `l
 
 ## A document as a source of data
 
-With a form open, the widget lets the user attach a PDF. Django (`POST /api/assistant/document/`,
-[document.py](../../uniticket/extensions/assistant/document.py)) reads its text and does not keep the file: only PDFs with
-text, at most 10 MB, 30 pages and 20000 characters. The widget sends the text with the next message, in the state as
-`document` (`name`, `text`), once.
+With a form open, the widget lets the user attach a PDF or a photo in JPEG or PNG. Django (`POST
+/api/assistant/document/`, [document.py](../../uniticket/extensions/assistant/document.py)) reads its text and does not
+keep the file: at most 10 MB, 30 pages and 20000 characters. A PDF with text is read directly. A scan (a PDF made only
+of images, at most 5 pages) or a photo is read with Tesseract OCR, in Italian and English: each page is enlarged if
+small, straightened if tilted up to 10 degrees, and Tesseract uses a local threshold (Sauvola) that copes with uneven
+light. A fiscal code read with a typical OCR mistake (0 for O, 6 for G) is corrected only when exactly one correction
+gives a valid code and its check character confirms it. The widget sends the text with the next message, in the state as
+`document` (`name`, `text`, and `ocr: true` for a scan or a photo), once.
 
 - The input guardrail judges a new document once, when it arrives. A document that does not pass is dropped, and the user
   is asked to write the data instead.
@@ -126,6 +130,9 @@ text, at most 10 MB, 30 pages and 20000 characters. The widget sends the text wi
   user's data in it are still theirs. The form filler takes only the values that answer a field as they are, without
   adapting data of the other procedure, and says in one sentence that the document is about something else. Data that
   belong to someone else than the user are never used.
+- A text read with OCR comes with a note: it can have reading errors, above all in codes, numbers and names, so the
+  form filler asks the user to check the values it took, and asks for a value that looks wrong or cut instead of
+  guessing it.
 - The document can also become the form's attachment. When an attachment field is empty, the form status names the
   document. If it is clearly the file that the field asks for, the assistant attaches it with `attach_document` right
   away and says so, naming the field: the user can remove it from the page. If it is not sure, it asks first, naming

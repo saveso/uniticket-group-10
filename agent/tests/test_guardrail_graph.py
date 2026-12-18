@@ -349,8 +349,30 @@ def test_in_log_mode_a_document_reaches_the_form_filler_and_only_the_verdict_is_
     assert any("<document>" in content for kind, content in seen[0] if kind == "system")
 
 
+def test_a_document_read_with_ocr_comes_with_a_note_to_have_its_values_checked(monkeypatch):
+    agent, _, seen = make_agent(monkeypatch, guard=BlocksWord("IGNORA"))
+    scan = {**CONTRACT, "name": "contratto.jpg", "ocr": True}
+
+    asyncio.run(send(agent, [user("compila il modulo")], category_id=7, state={"document": scan}))
+
+    context = next(content for kind, content in seen[0] if kind == "system" and "#Form schema#" in content)
+    assert "read from a scan or a photo with OCR" in context
+    assert f"<document>\n{CONTRACT['text']}\n</document>" in context
+
+
+def test_a_document_with_text_comes_without_the_ocr_note(monkeypatch):
+    agent, _, seen = make_agent(monkeypatch, guard=BlocksWord("IGNORA"))
+
+    asyncio.run(send(agent, [user("compila il modulo")], category_id=7, state={"document": CONTRACT}))
+
+    context = next(content for kind, content in seen[0] if kind == "system" and "#Form schema#" in content)
+    assert "OCR" not in context
+
+
 @pytest.mark.parametrize("document, kept", [
     (CONTRACT, CONTRACT),
+    ({**CONTRACT, "ocr": True}, {**CONTRACT, "ocr": True}),
+    ({**CONTRACT, "ocr": "sì"}, CONTRACT),
     ({"name": "  contratto\n firmato.pdf ", "text": "testo"}, {"name": "contratto firmato.pdf", "text": "testo"}),
     ({"name": "vuoto.pdf", "text": ""}, None),
     ({"name": "lungo.pdf", "text": "a" * 20001}, None),

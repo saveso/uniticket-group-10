@@ -188,7 +188,13 @@ function ActiveAssistantSession({
           const body = JSON.parse(String(init?.body ?? "{}"));
           const attachedNow = attachedRef.current;
           const document = attachedNow
-            ? { document: { name: attachedNow.name, text: attachedNow.text } }
+            ? {
+                document: {
+                  name: attachedNow.name,
+                  text: attachedNow.text,
+                  ...(attachedNow.ocr ? { ocr: true } : {}),
+                },
+              }
             : {};
           if (attachedNow) {
             sentFileRef.current = attachedNow.file;

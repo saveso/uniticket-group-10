@@ -35,7 +35,7 @@ def merge_fields(current: dict[str, Any] | None, update: dict[str, Any] | None) 
 class FormFillerState(AgentState):
     form_fields: Annotated[dict[str, Any], merge_fields]
     form_schema: dict[str, Any] | None
-    document: dict[str, str] | None
+    document: dict[str, Any] | None
 
 
 FORM_FILLER_SYSTEM_PROMPT = """#Background#

@@ -254,7 +254,17 @@ test("readDocument sends the file to Django and shows its error messages", async
     answer(200, { name: "contratto.pdf", pages: 2, text: "Titolare: prof. Ferri" }),
     file,
   );
-  assert.deepEqual(read, { name: "contratto.pdf", pages: 2, text: "Titolare: prof. Ferri" });
+  assert.deepEqual(read, {
+    name: "contratto.pdf",
+    pages: 2,
+    text: "Titolare: prof. Ferri",
+    ocr: false,
+  });
+  const photo = await readDocument(
+    answer(200, { name: "contratto.jpg", pages: 1, text: "Titolare: prof. Ferri", ocr: true }),
+    new File(["\xff\xd8\xff"], "contratto.jpg", { type: "image/jpeg" }),
+  );
+  assert.equal(photo.ocr, true);
   assert.equal(sent[0].url, DOCUMENT_URL);
   assert.equal(sent[0].init.method, "POST");
   assert.equal(sent[0].init.body.get("file").name, "contratto.pdf");

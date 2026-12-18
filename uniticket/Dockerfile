@@ -8,6 +8,11 @@ RUN npm run build:widget
 
 FROM upstream
 
+# OCR delle scansioni e delle foto che l'utente dà all'assistente (pdftoppm, per le pagine dei PDF, c'è già)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ita \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN python3 -m ensurepip --upgrade \
     && python3 -m pip install --no-cache-dir \
        django-unical-bootstrap-italia==2.0.1 \

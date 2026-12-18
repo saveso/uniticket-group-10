@@ -44,6 +44,9 @@ def from_client(state) -> dict:
     if (isinstance(document, dict) and isinstance(document.get("name"), str) and isinstance(document.get("text"), str)
             and 0 < len(document["text"]) <= DOCUMENT_MAX_CHARS):
         kept["document"] = {"name": " ".join(document["name"].split())[:120], "text": document["text"]}
+        if document.get("ocr") is True:
+            # letto da una scansione o da una foto: il testo può avere errori di lettura
+            kept["document"]["ocr"] = True
     return kept
 
 

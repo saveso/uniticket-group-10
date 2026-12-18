@@ -1,11 +1,16 @@
 import { createContext, useContext } from "react";
 
-/** Un documento letto da Django: il testo va all'agente con il messaggio successivo, il file non si salva. */
-export type AttachedDocument = { name: string; pages: number; text: string };
+/**
+ * Un documento letto da Django: il testo va all'agente con il messaggio successivo, il file non si salva.
+ * `ocr` dice che il testo viene da una scansione o da una foto, e può avere errori di lettura.
+ */
+export type AttachedDocument = { name: string; pages: number; text: string; ocr: boolean };
 
 export const DOCUMENT_URL = "/api/assistant/document/";
+/** I file che Django sa leggere: PDF, anche scansionati, e foto in JPEG o PNG. */
+export const DOCUMENT_TYPES = "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png";
 
-/** Manda il PDF a Django e ne riceve il testo. Gli errori hanno già il messaggio da mostrare all'utente. */
+/** Manda il documento a Django e ne riceve il testo. Gli errori hanno già il messaggio da mostrare all'utente. */
 export async function readDocument(request: typeof fetch, file: File): Promise<AttachedDocument> {
   const body = new FormData();
   body.append("file", file);
@@ -18,11 +23,11 @@ export async function readDocument(request: typeof fetch, file: File): Promise<A
       typeof detail === "string" && detail ? detail : "Non riesco a leggere il documento.",
     );
   }
-  const { name, pages, text } = (data ?? {}) as Partial<AttachedDocument>;
+  const { name, pages, text, ocr } = (data ?? {}) as Partial<AttachedDocument>;
   if (typeof name !== "string" || typeof text !== "string" || !text) {
     throw new Error("Non riesco a leggere il documento.");
   }
-  return { name, pages: Number.isInteger(pages) ? Number(pages) : 0, text };
+  return { name, pages: Number.isInteger(pages) ? Number(pages) : 0, text, ocr: ocr === true };
 }
 
 /** Il documento scelto e non ancora mandato: con il testo c'è il file, che serve se va allegato al modulo. */

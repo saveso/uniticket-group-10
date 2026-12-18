@@ -1,6 +1,10 @@
-"""Testo dei documenti: il PDF si legge e non si salva, e torna solo il testo."""
+"""Testo dei documenti: il PDF si legge e non si salva, e torna solo il testo. Scansioni e foto passano dall'OCR."""
 
 import io
+import subprocess
+import tempfile
+from pathlib import Path
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -23,6 +27,39 @@ def pdf(html: str, pages: int = 1) -> bytes:
 def scan() -> bytes:
     buffer = io.BytesIO()
     Image.new("RGB", (400, 400), "white").save(buffer, "PDF")
+    return buffer.getvalue()
+
+
+def pictures(html: str, pages: int = 1, dpi: int = 200) -> list[Image.Image]:
+    """Le pagine di un PDF con testo come immagini: quello che darebbe uno scanner."""
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "documento.pdf"
+        source.write_bytes(pdf(html, pages))
+        subprocess.run(["pdftoppm", "-r", str(dpi), "-png", str(source), str(Path(folder) / "p")], check=True)
+        return [Image.open(page).convert("RGB") for page in sorted(Path(folder).glob("p-*.png"))]
+
+
+def scanned(html: str, pages: int = 1) -> bytes:
+    """Un PDF fatto solo di immagini, senza testo."""
+    images = pictures(html, pages)
+    buffer = io.BytesIO()
+    images[0].save(buffer, "PDF", save_all=True, append_images=images[1:], resolution=200)
+    return buffer.getvalue()
+
+
+def photo(html: str, kind: str = "JPEG", width: int | None = None, exif_turned: bool = False, tilt: float = 0) -> bytes:
+    """Una foto del documento. Con exif_turned è salvata di lato, con l'EXIF che dice di girarla, come fanno i telefoni."""
+    image = pictures(html)[0]
+    if width:
+        image = image.resize((width, round(image.height * width / image.width)))
+    if tilt:
+        image = image.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=True, fillcolor="white")
+    exif = Image.Exif()
+    if exif_turned:
+        image = image.rotate(90, expand=True)
+        exif[0x0112] = 6  # Orientation: da girare di 90 gradi in senso orario
+    buffer = io.BytesIO()
+    image.save(buffer, kind, exif=exif)
     return buffer.getvalue()
 
 
@@ -66,16 +103,96 @@ class DocumentTextTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
 
-    def test_a_file_that_is_not_a_pdf_is_refused_even_with_a_pdf_name(self):
+    def test_a_file_that_is_not_a_pdf_or_a_photo_is_refused_whatever_its_name(self):
         response = self.send(b"Titolare: prof. Aldo Ferri", name="contratto.pdf")
 
         self.assertEqual(response.status_code, 415)
 
-    def test_a_scan_without_text_says_so(self):
-        response = self.send(scan())
+    def test_a_pdf_with_text_is_read_without_ocr(self):
+        self.assertIs(self.send(pdf(CONTRACT)).json()["ocr"], False)
+
+    def test_a_scanned_pdf_is_read_with_ocr(self):
+        response = self.send(scanned(CONTRACT, pages=2), name="contratto-scansionato.pdf")
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual((response.json()["pages"], response.json()["ocr"]), (2, True))
+        self.assertIn("prof. Aldo Ferri", response.json()["text"])
+        self.assertEqual(response.json()["text"].count("07/01/2027"), 2)
+
+    def test_a_photo_in_jpeg_or_png_is_read_with_ocr(self):
+        for kind, name in (("JPEG", "contratto.jpg"), ("PNG", "contratto.png")):
+            response = self.send(photo(CONTRACT, kind), name=name)
+
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertEqual((response.json()["name"], response.json()["pages"], response.json()["ocr"]), (name, 1, True))
+            self.assertIn("prof. Aldo Ferri", response.json()["text"])
+
+    def test_a_photo_taken_sideways_is_turned_as_the_phone_says_before_reading_it(self):
+        response = self.send(photo(CONTRACT, exif_turned=True), name="contratto.jpg")
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertIn("prof. Aldo Ferri", response.json()["text"])
+
+    def test_a_tilted_photo_is_straightened_before_reading_it(self):
+        tilted = Image.open(io.BytesIO(photo(CONTRACT, tilt=4))).convert("L")
+
+        self.assertEqual(document.skew(tilted), -4)
+        self.assertEqual(document.skew(Image.open(io.BytesIO(photo(CONTRACT))).convert("L")), 0)
+        response = self.send(photo(CONTRACT, tilt=4), name="contratto.jpg")
+        self.assertIn("prof. Aldo Ferri", response.json()["text"])
+
+    def test_a_small_picture_is_enlarged_before_reading_it(self):
+        small = photo(CONTRACT, "PNG", width=900)
+
+        with mock.patch.object(document, "tesseract", wraps=document.tesseract) as ocr:
+            response = self.send(small, name="contratto.png")
+
+        self.assertEqual(response.status_code, 200, response.content)
+        read = Image.open(io.BytesIO(ocr.call_args.args[0]))
+        self.assertEqual(max(read.size), document.MIN_IMAGE_SIDE)
+        self.assertIn("Aldo Ferri", response.json()["text"])
+
+    def test_a_scan_or_a_photo_without_text_says_so(self):
+        blank = io.BytesIO()
+        Image.new("RGB", (1200, 1600), "white").save(blank, "JPEG")
+
+        for content in (scan(), blank.getvalue()):
+            response = self.send(content)
+
+            self.assertEqual(response.status_code, 422)
+            self.assertIn("scansione o foto", response.json()["detail"])
+
+    def test_a_long_scan_is_refused_before_reading_it(self):
+        with mock.patch.object(document, "tesseract") as ocr:
+            response = self.send(scanned(CONTRACT, pages=document.MAX_OCR_PAGES + 1))
+
+        self.assertEqual(response.status_code, 413)
+        self.assertIn("scansione", response.json()["detail"])
+        ocr.assert_not_called()
+
+    def test_a_broken_picture_is_refused_without_an_error_page(self):
+        response = self.send(b"\x89PNG\r\n\x1a\n rotta", name="foto.png")
 
         self.assertEqual(response.status_code, 422)
-        self.assertIn("scansione", response.json()["detail"])
+
+    def test_without_tesseract_scans_are_refused_and_pdfs_with_text_still_work(self):
+        # subprocess.run è lo stesso per tutti: le immagini di prova si fanno prima
+        picture, text = photo(CONTRACT), pdf(CONTRACT)
+        with mock.patch.object(document.subprocess, "run", side_effect=FileNotFoundError("tesseract")):
+            refused = self.send(picture, name="contratto.jpg")
+            read = self.send(text)
+
+        self.assertEqual(refused.status_code, 503)
+        self.assertIn("PDF con testo", refused.json()["detail"])
+        self.assertEqual(read.status_code, 200)
+
+    def test_a_scan_that_takes_too_long_is_given_up(self):
+        picture = photo(CONTRACT)
+        with mock.patch.object(document.subprocess, "run", side_effect=subprocess.TimeoutExpired("tesseract", 60)):
+            response = self.send(picture, name="contratto.jpg")
+
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("troppo tempo", response.json()["detail"])
 
     def test_a_pdf_with_a_password_says_so(self):
         response = self.send(locked())
@@ -99,3 +216,31 @@ class DocumentTextTests(TestCase):
         response = self.client.post(URL, {}, format="multipart")
 
         self.assertEqual(response.status_code, 400)
+
+
+class FiscalCodeTests(TestCase):
+    def test_a_fiscal_code_misread_by_ocr_is_fixed_only_when_one_fix_is_valid(self):
+        for read, fixed in (
+            ("FRRGLIO3D58D086O", "FRRGLI03D58D086O"),  # O al posto di 0
+            ("FRRGLI03D58D0860", "FRRGLI03D58D086O"),  # il carattere di controllo letto come 0
+            ("PLLMRC01D186317W", "PLLMRC01D18G317W"),  # 6 al posto di G
+            ("RSSMRA02B14D086U", "RSSMRA02B14D086U"),  # già valido: resta com'è
+        ):
+            self.assertEqual(document.fix_fiscal_code(read), fixed)
+
+    def test_a_fiscal_code_with_too_many_doubts_is_left_as_read(self):
+        for read in (
+            "FRRGLIOSDS8D0860",  # due dubbi, tra cui il carattere di controllo: niente lo verificherebbe
+            "FRRGLI03D58D086K",  # tutti i caratteri del tipo giusto, ma il controllo non torna: non si indovina
+            "ABCDEFGHIJKLMNOP",  # non è un codice fiscale
+            "0123456789012345",
+        ):
+            self.assertEqual(document.fix_fiscal_code(read), read)
+
+    def test_only_text_read_with_ocr_is_corrected(self):
+        misread = "codice fiscale FRRGLI03D58D0860, nata a Cosenza"
+        with mock.patch.object(document, "scan_text", return_value=misread):
+            scanned_text, _, _ = document.read(scanned("x"))
+
+        self.assertIn("FRRGLI03D58D0860", document.read(pdf(misread))[0])
+        self.assertIn("FRRGLI03D58D086O", scanned_text)

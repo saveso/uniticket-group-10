@@ -3,7 +3,7 @@ import { ComposerPrimitive, useAuiState } from "@assistant-ui/react";
 import { ArrowUp, FileText, Paperclip, Square, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { useTicketFormContext } from "../django/use-ticket-form";
-import { useDocumentContext } from "../django/document";
+import { DOCUMENT_TYPES, useDocumentContext } from "../django/document";
 
 /** Gestisce input, invio, stop, il documento da cui prendere i dati ed errori di caricamento dei moduli. */
 // https://www.assistant-ui.com/docs/primitives/composer
@@ -61,7 +61,7 @@ export function ChatComposer() {
               <input
                 ref={picker}
                 type="file"
-                accept="application/pdf,.pdf"
+                accept={DOCUMENT_TYPES}
                 hidden
                 onChange={(event) => {
                   const file = event.currentTarget.files?.[0];
