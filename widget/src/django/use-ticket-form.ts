@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useI18n } from "../i18n";
-import { registerTicketSwap, releaseModalLock } from "./htmx";
+import { dropLoadedScripts, registerTicketSwap, releaseModalLock } from "./htmx";
+import { rememberFiles, restoreFiles, type SentFiles } from "./keep-files";
 
 export const FIELD_UPDATE_EVENT = "FIELD_UPDATE_EVENT";
 
@@ -21,7 +22,9 @@ type Detail = {
   elt?: HTMLElement;
   xhr?: XMLHttpRequest;
   failed?: boolean;
+  successful?: boolean;
   error?: unknown;
+  serverResponse?: unknown;
 };
 
 type FieldElement = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -158,14 +161,51 @@ export function useTicketForm() {
       request?.addEventListener("loadend", () => finished(event), { once: true });
     };
 
+    // il modulo mandato con i suoi file: se uniTicket lo rimanda indietro con gli errori i file tornano nei campi
+    let sent: SentFiles | null = null;
+    const pageUrl = () =>
+      document
+        .getElementById("assistant-page-content")
+        ?.querySelector<HTMLElement>("[data-assistant-module]")?.dataset.url || "";
+
+    const sending = (event: Event) => {
+      const form = (event as CustomEvent<Detail>).detail?.elt;
+      sent =
+        form instanceof HTMLFormElement && form.method.toLowerCase() === "post"
+          ? rememberFiles(form, pageUrl())
+          : null;
+    };
+
+    const answered = (event: Event) => {
+      if ((event as CustomEvent<Detail>).detail?.successful === false) sent = null;
+    };
+
+    const arriving = (event: Event) => {
+      const detail = (event as CustomEvent<Detail>).detail;
+      if (detail && typeof detail.serverResponse === "string")
+        detail.serverResponse = dropLoadedScripts(detail.serverResponse);
+    };
+
+    const settled = () => {
+      // dopo l'invio dalla finestra di conferma il body resterebbe senza scroll
+      releaseModalLock();
+      const page = document.getElementById("assistant-page-content");
+      if (sent && page) restoreFiles(sent, page, pageUrl());
+      sent = null;
+    };
+
     const events: Record<string, EventListener> = {
       [FIELD_UPDATE_EVENT]: onFieldUpdate,
       "htmx:afterSwap": loaded,
-      // dopo l'invio dalla finestra di conferma il body resterebbe senza scroll
-      "htmx:afterSettle": () => releaseModalLock(),
+      "htmx:beforeRequest": sending,
+      "htmx:beforeSwap": arriving,
+      "htmx:afterSettle": settled,
       "htmx:historyRestore": loaded,
       "htmx:beforeSend": start,
-      "htmx:afterRequest": finished,
+      "htmx:afterRequest": (event) => {
+        answered(event);
+        finished(event);
+      },
       "htmx:onLoadError": finished,
       input: onFieldChange,
       change: onFieldChange,

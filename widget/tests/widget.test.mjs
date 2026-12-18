@@ -8,7 +8,8 @@ import {
   reduceFieldUpdate,
 } from "../src/django/use-ticket-form.ts";
 import { createI18n } from "../src/i18n/index.tsx";
-import { releaseModalLock } from "../src/django/htmx.ts";
+import { dropLoadedScripts, releaseModalLock } from "../src/django/htmx.ts";
+import { rememberFiles, restoreFiles } from "../src/django/keep-files.ts";
 import { DOCUMENT_URL, readDocument } from "../src/django/document.ts";
 import {
   attachFileToField,
@@ -320,47 +321,145 @@ test("attachFileToField puts the chat document in the form's file field, with a 
 });
 
 test("releaseModalLock gives the page its scroll back when the confirmation dialog is gone", () => {
-  const page = ({ open = false, locked = true, attributes = {}, style = {} } = {}) => {
+  const page = ({
+    open = false,
+    locked = true,
+    backdrops = 1,
+    attributes = {},
+    style = {},
+  } = {}) => {
     const classes = new Set(locked ? ["modal-open", "pagina"] : ["pagina"]);
     const body = {
       attributes: { ...attributes },
-      styles: { overflow: "hidden", "padding-right": "15px", ...style },
+      styles: locked ? { overflow: "hidden", "padding-right": "15px", ...style } : { ...style },
       classes,
       classList: { contains: (name) => classes.has(name), remove: (name) => classes.delete(name) },
       style: {
-        setProperty: (name, value) => (body.styles[name] = value),
+        getPropertyValue: (name) => body.styles[name] ?? "",
         removeProperty: (name) => delete body.styles[name],
       },
       getAttribute: (name) => (name in body.attributes ? body.attributes[name] : null),
       removeAttribute: (name) => delete body.attributes[name],
     };
-    const backdrop = { removed: false, remove: () => (backdrop.removed = true) };
+    const all = Array.from({ length: backdrops }, () => {
+      const backdrop = { removed: false, remove: () => (backdrop.removed = true) };
+      return backdrop;
+    });
     const doc = {
       body,
       querySelector: (selector) => (selector === ".modal.show" && open ? {} : null),
-      querySelectorAll: (selector) => (selector === ".modal-backdrop" ? [backdrop] : []),
+      querySelectorAll: (selector) => (selector === ".modal-backdrop" ? all : []),
     };
-    return { doc, body, backdrop };
+    return { doc, body, backdrops: all };
   };
 
   const gone = page();
   releaseModalLock(gone.doc);
   assert.deepEqual(gone.body.styles, {});
   assert.deepEqual([...gone.body.classes], ["pagina"]);
-  assert.equal(gone.backdrop.removed, true);
+  assert.equal(gone.backdrops[0].removed, true);
 
-  const saved = page({ attributes: { "data-bs-overflow": "auto" } });
-  releaseModalLock(saved.doc);
-  assert.deepEqual(saved.body.styles, { overflow: "auto" });
-  assert.deepEqual(saved.body.attributes, {});
+  // Bootstrap caricato due volte: la seconda copia ha salvato come "di prima" lo stile già bloccato
+  const twice = page({
+    backdrops: 2,
+    attributes: { "data-bs-overflow": "hidden", "data-bs-padding-right": "15px" },
+  });
+  releaseModalLock(twice.doc);
+  assert.deepEqual(twice.body.styles, {});
+  assert.deepEqual(twice.body.attributes, {});
+  assert.deepEqual(
+    twice.backdrops.map((b) => b.removed),
+    [true, true],
+  );
+
+  // classe già tolta, stile rimasto: è il blocco che si vedeva sullo stack
+  const leftover = page({
+    locked: false,
+    backdrops: 0,
+    style: { overflow: "hidden", "padding-right": "0px" },
+  });
+  releaseModalLock(leftover.doc);
+  assert.deepEqual(leftover.body.styles, {});
 
   const open = page({ open: true });
   releaseModalLock(open.doc);
   assert.equal(open.body.styles.overflow, "hidden");
-  assert.equal(open.backdrop.removed, false);
+  assert.equal(open.backdrops[0].removed, false);
 
-  const free = page({ locked: false, style: { overflow: "scroll" } });
+  const free = page({ locked: false, backdrops: 0, style: { overflow: "scroll" } });
   releaseModalLock(free.doc);
   assert.equal(free.body.styles.overflow, "scroll");
-  assert.equal(free.backdrop.removed, false);
+});
+
+test("dropLoadedScripts keeps a library loaded once when HTMX brings a new page", () => {
+  const doc = {
+    baseURI: "http://localhost:8000/tickets/new/disu/x/",
+    scripts: [
+      { src: "http://localhost:8000/static/js/bootstrap-italia.bundle.min.js" },
+      { src: "http://localhost:8000/static/js/htmx-1.9.10.min.js" },
+      { src: "" },
+    ],
+  };
+  const html = [
+    '<script src="/static/js/bootstrap-italia.bundle.min.js"></script>',
+    "<script src='../../../../static/js/htmx-1.9.10.min.js' defer></script>",
+    '<script charset="utf8" src="/static/js/datatables/datatables.min.js"></script>',
+    "<script>$(document).ready(function () { avvia(); });</script>",
+    '<script type="module" src="/static/chat/vendor/assistant-ui.js?v=1&amp;x=2"></script>',
+  ].join("\n");
+  const loaded = new Set();
+  const kept = dropLoadedScripts(html, doc, loaded);
+  assert.doesNotMatch(kept, /bootstrap-italia/);
+  assert.doesNotMatch(kept, /htmx-1\.9\.10/);
+  assert.match(kept, /datatables\.min\.js/);
+  assert.match(kept, /avvia\(\)/);
+  assert.match(kept, /assistant-ui\.js/);
+  // la prima pagina con HTMX ha tolto il tag di Bootstrap dal body: resta caricato lo stesso
+  assert.doesNotMatch(
+    dropLoadedScripts(html, { baseURI: doc.baseURI, scripts: [] }, loaded),
+    /bootstrap-italia/,
+  );
+  assert.equal(dropLoadedScripts(html, { baseURI: doc.baseURI, scripts: [] }, new Set()), html);
+});
+
+test("restoreFiles puts back the files of a form that uniTicket sent back with errors", () => {
+  class FakeDataTransfer {
+    constructor() {
+      const files = [];
+      this.files = files;
+      this.items = { add: (file) => files.push(file) };
+    }
+  }
+  globalThis.DataTransfer = FakeDataTransfer;
+  const input = (name, files = [], disabled = false) => {
+    const el = { name, files, disabled, events: [] };
+    el.dispatchEvent = (event) => el.events.push(event.type);
+    return el;
+  };
+  const root = (inputs) => ({ querySelectorAll: () => inputs });
+  const foto = new File(["jpg"], "domanda.jpg", { type: "image/jpeg" });
+  const programma = new File(["pdf"], "programmi.pdf", { type: "application/pdf" });
+
+  const sent = rememberFiles(
+    root([input("autocertificazione", [foto]), input("programmi", [programma]), input("altro")]),
+    "/tickets/new/disu/x/",
+  );
+  assert.deepEqual([...sent.files.keys()], ["autocertificazione", "programmi"]);
+  assert.equal(rememberFiles(root([input("altro")]), "/tickets/new/disu/x/"), null);
+
+  const back = [input("autocertificazione"), input("programmi", [programma]), input("altro")];
+  assert.deepEqual(restoreFiles(sent, root(back), "/tickets/new/disu/x/"), ["autocertificazione"]);
+  assert.deepEqual(back[0].files, [foto]);
+  assert.deepEqual(back[0].events, ["change"]);
+  assert.deepEqual(back[2].files, []);
+
+  // un'altra pagina (la richiesta creata) o un campo disattivato: nessun file
+  const other = [input("autocertificazione")];
+  assert.deepEqual(restoreFiles(sent, root(other), "/tickets/abc/"), []);
+  assert.deepEqual(other[0].files, []);
+  assert.deepEqual(
+    restoreFiles(sent, root([input("autocertificazione", [], true)]), "/tickets/new/disu/x/"),
+    [],
+  );
+  delete globalThis.DataTransfer;
 });
