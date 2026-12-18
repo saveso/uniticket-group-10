@@ -53,7 +53,10 @@ def test_the_assistant_is_told_it_may_offer_the_document_only_when_there_is_an_a
     without_document = status_text(form_progress(SCHEMA, {}), {})
     no_field = status_text(form_progress({"fields": SCHEMA["fields"][:1]}, {}), {}, document="contratto.pdf")
 
-    assert "«contratto.pdf»" in with_field and "only after the user says yes" in with_field
+    assert "«contratto.pdf»" in with_field and "only after the user says yes or asks for it" in with_field
+    # se lo chiede l'utente si allega anche un documento che non sembra il file richiesto
+    assert "If the user asks you to attach it, do it" in with_field
+    assert "never in this chat" not in with_field
     assert "attach_document" not in without_document
     assert "attach_document" not in no_field
 

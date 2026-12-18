@@ -172,7 +172,8 @@ async def triage_handoff(runtime: ToolRuntime[ConversationContext]):
 async def attach_document(field_id: str, runtime: ToolRuntime[ConversationContext]):
     """Allega il documento che l'utente ha dato in chat a un campo allegato del modulo aperto.
 
-    Usalo solo dopo che l'utente ha detto di sì alla proposta di allegarlo proprio in quel campo. Il file lo mette
+    Usalo solo se l'utente lo chiede o dice di sì alla proposta di allegarlo in quel campo, anche quando il documento
+    non sembra il file che il campo chiede: la scelta è dell'utente. Il file lo mette
     nella pagina il widget: se non ci riesce, al messaggio dopo l'allegato risulta di nuovo mancante.
 
     Args:

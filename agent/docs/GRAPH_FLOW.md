@@ -120,7 +120,8 @@ text, at most 10 MB, 30 pages and 20000 characters. The widget sends the text wi
   belong to someone else than the user are never used.
 - The document can also become the form's attachment, never without asking. When a required attachment field is empty
   and the document is clearly that file, the form status says so; the assistant offers it, naming the field, and calls
-  `attach_document` only after the user says yes. The widget, which still has the file in memory, puts it in the field
+  `attach_document` only after the user says yes. If the user asks for it, the assistant attaches the document even
+  when it does not look like the file the field asks for: it may point that out once, but the choice is the user's. The widget, which still has the file in memory, puts it in the field
   on the page: no server receives it until the user submits the form. Names longer than 50 characters, which uniTicket
   refuses, are shortened. If the widget cannot attach it, for example after a reload, the field is missing again at the
   next message.

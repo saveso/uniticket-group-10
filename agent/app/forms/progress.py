@@ -75,13 +75,15 @@ def status_text(progress: Progress, values: dict[str, Any], problems: list[str] 
         f"Values in the form:\n{values}",
         section("Required data still missing, to ask the user", progress.to_ask),
         section("Declarations the user still has to confirm", progress.to_confirm),
-        section("To be added by the user on the page, never in this chat", progress.on_the_page),
+        section("Attachments and tables, to be added by the user on the page", progress.on_the_page),
     ]
     attachments = [item for item in progress.on_the_page if item["type"] == "file"]
     if document and attachments:
-        parts.append(f"The user gave the document «{document}» in this chat. If it is clearly the file that one of the "
-                     "attachments above asks for, offer to attach it there, naming the field. Call attach_document only "
-                     "after the user says yes; otherwise the user adds the file on the page.")
+        parts.append(f"The user gave the document «{document}» in this chat: you can put it in one of the attachment "
+                     "fields above with attach_document. If it is clearly the file that one of them asks for, offer it, "
+                     "naming the field. If the user asks you to attach it, do it, even if it does not look like the file "
+                     "the field asks for: you may point that out once, but the choice is the user's. Call attach_document "
+                     "only after the user says yes or asks for it; otherwise the user adds the file on the page.")
     if problems:
         parts.append("uniTicket found these problems, fix them or ask the user:\n" + "\n".join(f"- {p}" for p in problems))
     elif progress.complete:
