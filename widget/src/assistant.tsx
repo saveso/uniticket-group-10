@@ -5,6 +5,7 @@ import { HttpAgent } from "@ag-ui/client";
 
 import { createI18n, I18nContext, useI18n } from "./i18n";
 import { createDjangoFetch } from "./django/fetch";
+import { createThread, startThread, threadHistory } from "./django/thread";
 import {
   DocumentContext,
   readDocument,
@@ -45,23 +46,6 @@ export function Assistant({ language = "it", children, ...options }: AssistantPr
   );
 }
 
-// Django is responsible for creating thread IDs.
-async function createThread(request: typeof fetch): Promise<string> {
-  const response = await request("/api/assistant/thread/new/", { method: "POST" });
-
-  if (!response.ok) {
-    throw new Error("Failed to create assistant thread");
-  }
-
-  const data: { thread_id: string } = await response.json();
-
-  if (!data.thread_id) {
-    throw new Error("Missing thread_id");
-  }
-
-  return data.thread_id;
-}
-
 function AssistantSession({ apiUrl = "/api/assistant", csrfToken = "", children }: AssistantProps) {
   const t = useI18n();
   const request = useMemo(() => createDjangoFetch(csrfToken), [csrfToken]);
@@ -76,11 +60,11 @@ function AssistantSession({ apiUrl = "/api/assistant", csrfToken = "", children 
 
   const [error, setError] = useState(false);
 
-  // Create the initial thread through Django.
   useEffect(() => {
     let active = true;
 
-    createThread(request)
+    // riprende l'ultima conversazione recente, altrimenti ne apre una nuova
+    startThread(request)
       .then((id) => {
         if (active) setThreadId(id);
       })
@@ -214,12 +198,15 @@ function ActiveAssistantSession({
   );
 
   const suggestions = useFollowUpSuggestions(agent);
+  // i messaggi della conversazione ripresa: senza, dopo aver ricaricato la pagina la chat sembrerebbe vuota
+  const history = useMemo(() => threadHistory(request, threadId), [request, threadId]);
 
   const runtime = useAgUiRuntime({
     agent,
     suggestions,
     joinStrategy: "concat-content",
     adapters: {
+      history,
       threadList: {
         threadId,
 
