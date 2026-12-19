@@ -1,6 +1,6 @@
 import asyncio
 import json
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -70,7 +70,7 @@ def run_find(graph, found, excluded=None, history=()):
 
 
 def run_set_field(client, field_id, value, category_id=10,
-                  state_form_fields=None, overwrite=False):
+                  state_form_fields=None, overwrite=False, state_schema=None):
     context = ConversationContext(
         uniticket=client,
         user=UserContext(
@@ -86,7 +86,7 @@ def run_set_field(client, field_id, value, category_id=10,
     current_fields = state_form_fields or {}
     runtime = SimpleNamespace(
         context=context,
-        state={"form_fields": current_fields},
+        state={"form_fields": current_fields, **({"form_schema": state_schema} if state_schema else {})},
         tool_call_id="call-set-field",
     )
 
@@ -731,3 +731,27 @@ def test_finding_stops_asking_when_no_match_stays_the_most_probable(find_graph, 
 
     assert first["action"] == "ASK"
     assert second == {"action": "NO_MATCH", "categories": []}
+
+
+def test_set_field_uses_the_schema_already_read_in_the_turn():
+    """Lo schema che il grafo ha messo nello state basta: uniTicket non viene richiamato per ogni campo."""
+    client = Mock(spec=UniTicketAPI)
+    client.get_form_schema = AsyncMock()
+    schema = FormSchema(category_id=10, module_id=3, fields=[make_field("email_field")]).model_dump(exclude_unset=True)
+
+    result, _ = run_set_field(client, "email_field", "ada@unical.it", state_schema=schema)
+
+    assert get_set_field_result(result.update)["ok"] is True
+    client.get_form_schema.assert_not_awaited()
+
+
+def test_set_field_reads_the_schema_again_when_the_state_has_another_form():
+    client = Mock(spec=UniTicketAPI)
+    client.get_form_schema = AsyncMock(return_value=FormSchema(category_id=10, module_id=3,
+                                                                fields=[make_field("email_field")]))
+    other = FormSchema(category_id=99, module_id=1, fields=[]).model_dump(exclude_unset=True)
+
+    result, _ = run_set_field(client, "email_field", "ada@unical.it", state_schema=other)
+
+    assert get_set_field_result(result.update)["ok"] is True
+    client.get_form_schema.assert_awaited_once_with(10)

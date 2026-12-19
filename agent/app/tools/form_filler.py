@@ -9,8 +9,9 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 from langgraph.prebuilt import ToolRuntime
 from langgraph.types import Command
-from pydantic import Field
+from pydantic import Field, ValidationError
 
+from ..client.api import FormSchema
 from ..client.context import ConversationContext
 from ..forms.values import as_text, field_value, is_empty
 from .shared import SHARED_TOOLS
@@ -46,6 +47,22 @@ async def validate_form(
         return {"error": "La risposta della validazione non è valida.", "status": 502}
 
 
+async def open_form_schema(runtime: ToolRuntime[ConversationContext]) -> FormSchema:
+    """Lo schema del modulo aperto: quello già letto all'inizio del turno, oppure di nuovo da uniTicket.
+
+    Il grafo legge lo schema a ogni turno e lo mette nello state: rileggerlo per ogni campo voleva dire una chiamata
+    a uniTicket per ogni set_field, e ognuna ricontrolla i permessi su tutte le tipologie.
+    """
+    category_id = runtime.context.category_id
+    known = (runtime.state or {}).get("form_schema")
+    if isinstance(known, dict) and known.get("category_id") == category_id and "fields" in known:
+        try:
+            return FormSchema.model_validate(known)
+        except ValidationError:
+            pass  # uno schema nello state che non torna: lo rileggiamo
+    return await runtime.context.uniticket.get_form_schema(category_id)
+
+
 @tool(parse_docstring=True)
 async def set_field(
     field_id: str | int,
@@ -75,7 +92,7 @@ async def set_field(
         }
 
     try:
-        schema = await runtime.context.uniticket.get_form_schema(category_id)
+        schema = await open_form_schema(runtime)
     except ValueError as exc:
         return {
             "ok": False,
