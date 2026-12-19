@@ -31,6 +31,11 @@ type Detail = {
 type FieldElement = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 
 export function readFieldValue(el: FieldElement, root: ParentNode): unknown {
+  // Di un allegato si manda il nome del file, o vuoto se non c'è: il file resta nella pagina. Senza, l'agente
+  // crederebbe che manchi ancora e lo allegherebbe di nuovo a ogni messaggio.
+  if (el instanceof HTMLInputElement && el.type === "file") {
+    return Array.from(el.files ?? [], (file) => file.name).join(", ");
+  }
   if (el instanceof HTMLInputElement && el.type === "checkbox") {
     const group = el.name
       ? Array.from(root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).filter(
@@ -128,8 +133,7 @@ export function useTicketForm() {
           target instanceof HTMLTextAreaElement ||
           target instanceof HTMLSelectElement
         ) ||
-        !page.contains(target) ||
-        (target instanceof HTMLInputElement && target.type === "file")
+        !page.contains(target)
       ) {
         return;
       }
@@ -199,7 +203,10 @@ export function useTicketForm() {
     const setUpFields = async (page: HTMLElement, html: string, content: boolean) => {
       if (content) await loadMissingAssets(html);
       if (!disposed)
-        await setUpDatePickers(page, datePickerOptions(html, document.documentElement.lang || "it"));
+        await setUpDatePickers(
+          page,
+          datePickerOptions(html, document.documentElement.lang || "it"),
+        );
     };
 
     const settled = () => {

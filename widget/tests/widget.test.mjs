@@ -84,6 +84,15 @@ test("readFieldValue and FIELD_UPDATE_EVENT handle edits, cleared values, and ca
   const multi = new FakeSelect({ multiple: true, selectedOptions: [{ value: "1" }, { value: "2" }] });
   assert.deepEqual(readFieldValue(multi, emptyRoot), ["1", "2"]);
 
+  // un allegato manda il nome del file, o vuoto: così l'agente sa che c'è e non lo riallega a ogni messaggio
+  const attached = new FakeInput({
+    type: "file",
+    value: "C:\\fakepath\\domanda.jpg",
+    files: [{ name: "domanda.jpg" }],
+  });
+  assert.equal(readFieldValue(attached, emptyRoot), "domanda.jpg");
+  assert.equal(readFieldValue(new FakeInput({ type: "file", value: "", files: [] }), emptyRoot), "");
+
   const target = new EventTarget();
   let syncState = { category_id: 12, form_fields: {} };
   target.addEventListener(FIELD_UPDATE_EVENT, (event) => {

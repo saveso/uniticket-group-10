@@ -143,9 +143,11 @@ gives a valid code and its check character confirms it. The widget sends the tex
   the field. If the user asks for it, the assistant attaches the document even when it does not look like the file the
   field asks for: it may point that out once, but the choice is the user's. If the user's last message says not to
   attach it, or no to the offer, the tool refuses whatever the model does. The widget, which still has the file in
-  memory, puts it in the field on the page: no server receives it until the user submits the form. Names longer than
-  50 characters, which uniTicket refuses, are shortened. If the widget cannot attach it, for example after a reload,
-  the field is missing again at the next message.
+  memory, puts it in the field on the page: no server receives it until the user submits the form. The widget sends
+  the file name as the value of an attachment field, as it does for the other fields, so at the next message the field
+  is no longer missing and the document is not attached again. Names longer than 50 characters, which uniTicket
+  refuses, are shortened. If the widget cannot attach it, for example after a reload, the field is missing again at
+  the next message.
 
 ## When a shared tool fails
 
