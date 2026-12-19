@@ -25,7 +25,8 @@ A handoff changes `current_agent` and returns to `state_sync` in the same turn.
 ## Input guardrail
 
 The `guardrail` node judges the new user text (at most 2000 characters) and the values typed in the open form (at most
-10000). `INPUT_GUARD` chooses what happens:
+10000). The form is judged again only when its values change: the fingerprint of the last values that passed is kept in
+`form_checked`, so an unchanged form costs no call at every message. `INPUT_GUARD` chooses what happens:
 
 - `block` (default): a text that does not pass, that is too long, or that the judge cannot check gets a fixed reply,
   and the agent does not run.

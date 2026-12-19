@@ -33,6 +33,8 @@ class UniTicketState(TypedDict, total=False):
     # dell'ultimo che il guardrail ha giudicato.
     document: dict[str, Any] | None
     document_checked: str | None
+    # l'impronta del testo del modulo che il guardrail ha fatto passare l'ultima volta
+    form_checked: str | None
 
 
 class GraphState(AgentState, UniTicketState):

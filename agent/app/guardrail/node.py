@@ -2,7 +2,8 @@
 
 Guardiamo l'ultimo messaggio dell'utente: se non passa rispondiamo noi con un testo fisso e l'agente non parte.
 Il messaggio fermato resta nella cronologia, ma nei turni dopo non lo facciamo più leggere al modello.
-Guardiamo anche quello che l'utente ha scritto nel modulo aperto, perché arriva al modello pure quello.
+Guardiamo anche quello che l'utente ha scritto nel modulo aperto, perché arriva al modello pure quello: solo quando
+è cambiato dall'ultima volta che è passato, così un modulo già giudicato non costa una chiamata a ogni messaggio.
 
 Se l'utente ha dato un documento lo giudichiamo una volta sola, quando arriva: se non passa lo togliamo.
 
@@ -117,9 +118,20 @@ async def reply_for(model: GuardModel, text: str, max_chars: int, too_long: str,
     return {Verdict.BLOCKED: refusal, Verdict.NOT_EVALUATED: UNAVAILABLE}.get(verdict)
 
 
+def digest(text: str) -> str:
+    """L'impronta di un testo: se cambia, è un testo nuovo da giudicare."""
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
 def fingerprint(document: dict) -> str:
     """L'impronta di un documento: se cambia, è un documento nuovo da giudicare."""
-    return hashlib.sha256(f"{document.get('name')}\n{document.get('text')}".encode()).hexdigest()
+    return digest(f"{document.get('name')}\n{document.get('text')}")
+
+
+def new_form_text(state) -> str:
+    """Il testo del modulo, se il guardrail non l'ha ancora fatto passare così com'è; vuoto altrimenti."""
+    text = form_text(state)
+    return text if text and digest(text) != state.get("form_checked") else ""
 
 
 def new_document(state) -> dict | None:
@@ -144,11 +156,14 @@ def make_guardrail_node(model: GuardModel, block: bool = True, judging: bool = T
 
     async def guardrail_node(state, runtime: Runtime) -> dict:
         document = new_document(state)
-        checked = {"document_checked": fingerprint(document)} if document else {}
+        form = new_form_text(state)
+        # quello che segniamo come giudicato, se passa: il modulo così com'è e il documento
+        checked = {**({"form_checked": digest(form)} if form else {}),
+                   **({"document_checked": fingerprint(document)} if document else {})}
         if not block and not judging:
             return checked
         if not block:
-            texts = [(new_user_text(state["messages"]), MAX_CHARS), (form_text(state), FORM_MAX_CHARS)]
+            texts = [(new_user_text(state["messages"]), MAX_CHARS), (form, FORM_MAX_CHARS)]
             for text, max_chars in [*texts, *([(document["text"], DOCUMENT_MAX_CHARS)] if document else [])]:
                 if text:
                     LOG_POOL.submit(log_only, model, text, max_chars)
@@ -156,7 +171,7 @@ def make_guardrail_node(model: GuardModel, block: bool = True, judging: bool = T
         reply = await reply_for(model, new_user_text(state["messages"]), MAX_CHARS, TOO_LONG, REFUSAL)
         if reply is None:
             # il messaggio va bene, ma controlliamo anche il modulo: Jev lo chiamiamo una seconda volta
-            reply = await reply_for(model, form_text(state), FORM_MAX_CHARS, FORM_TOO_LONG, FORM_REFUSAL)
+            reply = await reply_for(model, form, FORM_MAX_CHARS, FORM_TOO_LONG, FORM_REFUSAL)
         if reply is None and document:
             reply = await reply_for(model, document["text"], DOCUMENT_MAX_CHARS, DOCUMENT_TOO_LONG, DOCUMENT_REFUSAL)
         if reply is None:
