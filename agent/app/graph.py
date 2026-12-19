@@ -20,6 +20,7 @@ from .client.context import ConversationContext
 from .guardrail.jev import jev_guard, jev_output_guard
 from .guardrail.node import after_guardrail, make_guardrail_node
 from .guardrail.output import OutputGuard, guard_mode
+from .forms.values import canonical_values
 from .llm import llm
 from .tools.triage import get_form_schema
 
@@ -112,11 +113,13 @@ async def synchronization_node(state: GraphState, runtime: Runtime[ConversationC
         # Switching tickets activates the form field.
         current_agent = "form_filler_agent"
 
+    values = initial_values | form_fields
     return {
         "current_agent": current_agent,
         "category_id": category_id,
         "form_schema": schema,
-        "form_fields": initial_values | form_fields,
+        # le opzioni che la pagina rimanda con un a capo diverso tornano come le scrive lo schema
+        "form_fields": canonical_values(schema, values) if "fields" in schema else values,
     }
 
 def create_graph(checkpointer=None, guard_model=None, output_guard=None, input_block=None):

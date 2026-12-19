@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from app.client.api import FormField
-from app.forms.values import as_text, field_value, is_empty
+from app.forms.values import as_text, canonical_values, field_value, is_empty
 
 
 def field(kind, **constraints):
@@ -60,3 +60,22 @@ def test_the_form_logic_does_not_need_langgraph():
     result = subprocess.run([sys.executable, "-c", code], cwd=agent, capture_output=True, text=True, check=True)
 
     assert result.stdout.strip() == "[]"
+
+
+def test_canonical_values_write_the_options_as_the_schema_does():
+    """Come nel modulo "Richiesta certificati - DISU": la pagina rimanda "\\n", lo schema e uniTicket hanno "\\r\\n"."""
+    schema = {"fields": [
+        {"id": "certificati:", "type": "multiple_choice", "constraints": {"choices": [
+            {"value": "DECADENZA"}, {"value": "\r\nDECADENZA CON ANNI ACCADEMICI ED ESAMI"}]}},
+        {"id": "ore", "type": "choice", "constraints": {"choices": [{"value": 9}, {"value": 10}]}},
+        {"id": "nome", "type": "text", "constraints": {}},
+    ]}
+    values = {"certificati:": ["\nDECADENZA CON ANNI ACCADEMICI ED ESAMI", "DECADENZA"], "ore": "9",
+              "nome": "\nMario", "altro": "x"}
+
+    assert canonical_values(schema, values) == {
+        "certificati:": ["\r\nDECADENZA CON ANNI ACCADEMICI ED ESAMI", "DECADENZA"],
+        "ore": "9",
+        "nome": "\nMario",
+        "altro": "x",
+    }

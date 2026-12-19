@@ -124,6 +124,32 @@ def field_value(field: FormField, value: Any) -> tuple[Any, dict | None]:
     return value, None
 
 
+def canonical_values(schema: dict, values: dict[str, Any]) -> dict[str, Any]:
+    """I valori del modulo con le opzioni scritte come nello schema, cioè come le confronta uniTicket.
+
+    Alcune opzioni iniziano con un a capo: nello schema è "\\r\\n", ma la pagina lo rimanda come "\\n", perché il
+    browser toglie il "\\r". Senza questo il controllo di uniTicket direbbe che l'opzione scelta non esiste.
+    Un valore che non corrisponde a una sola opzione resta com'è.
+    """
+    fields = {item.get("id"): item for item in schema.get("fields") or [] if isinstance(item, dict)}
+
+    def canonical(item: dict | None, value: Any) -> Any:
+        choices = ((item or {}).get("constraints") or {}).get("choices")
+        if not isinstance(value, str) or not isinstance(choices, list):
+            return value
+        options = [str(choice["value"]) for choice in choices if isinstance(choice, dict) and "value" in choice]
+        if value in options:
+            return value
+        matches = [option for option in options if _plain(option) == _plain(value)]
+        return matches[0] if len(matches) == 1 else value
+
+    return {
+        key: [canonical(fields.get(key), item) for item in value] if isinstance(value, list)
+        else canonical(fields.get(key), value)
+        for key, value in values.items()
+    }
+
+
 def is_empty(value: Any) -> bool:
     """Un campo senza valore: vuoto, non spuntato o senza opzioni scelte."""
     return value is None or value is False or value == "" or value == []

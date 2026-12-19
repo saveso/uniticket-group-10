@@ -30,6 +30,22 @@ function isScalarArray(value: unknown): value is Array<string | number> {
   return Array.isArray(value) && value.every(isScalar);
 }
 
+/**
+ * Un'opzione senza spazi e a capo in più. Alcune opzioni di uniTicket iniziano con un a capo: nello schema è "\r\n",
+ * nella pagina "\n", perché il browser toglie il "\r". Confrontate così, sono la stessa opzione.
+ */
+function plain(value: unknown): string {
+  return String(value).split(/\s+/).filter(Boolean).join(" ");
+}
+
+/** L'elemento della pagina che ha questa opzione, con il valore scritto come lo scrive la pagina. */
+function findOption<T extends { value: string }>(items: T[], value: unknown): T | undefined {
+  return (
+    items.find((item) => item.value === String(value)) ??
+    items.find((item) => plain(item.value) === plain(value))
+  );
+}
+
 export function readSetFieldResult(value: unknown): z.infer<typeof setFieldResultSchema> | null {
   if (typeof value === "string") {
     try {
@@ -49,7 +65,12 @@ export function applyFieldValue(
 ): boolean {
   const container = root instanceof Document ? root.getElementById("assistant-page-content") : root;
   const normalizedId = fieldId.trim();
-  if (!container || !normalizedId || normalizedId === "csrfmiddlewaretoken" || value === undefined) {
+  if (
+    !container ||
+    !normalizedId ||
+    normalizedId === "csrfmiddlewaretoken" ||
+    value === undefined
+  ) {
     return false;
   }
 
@@ -68,7 +89,7 @@ export function applyFieldValue(
   );
   if (radios.length === targets.length) {
     if (!isScalar(value)) return false;
-    const match = radios.find((el) => el.value === String(value));
+    const match = findOption(radios, value);
     if (!match) return false;
     match.checked = true;
     match.dispatchEvent(new Event("change", { bubbles: true }));
@@ -83,11 +104,10 @@ export function applyFieldValue(
       // Un gruppo di caselle vuole una lista: un valore singolo diventa una lista di un elemento.
       const list = isScalar(value) ? [value] : value;
       if (list !== null && !isScalarArray(list)) return false;
-      const wanted = new Set((list ?? []).map(String));
-      const available = new Set(checkboxes.map((el) => el.value));
-      if ([...wanted].some((item) => !available.has(item))) return false;
+      const chosen = (list ?? []).map((item) => findOption(checkboxes, item));
+      if (chosen.some((item) => item === undefined)) return false;
       checkboxes.forEach((cb) => {
-        cb.checked = wanted.has(cb.value);
+        cb.checked = chosen.includes(cb);
       });
       checkboxes[0].dispatchEvent(new Event("change", { bubbles: true }));
       return true;
@@ -100,7 +120,8 @@ export function applyFieldValue(
       cb.checked = false;
     } else if (isScalar(value)) {
       const normalized = String(value).toLowerCase();
-      if (normalized === "true" || normalized === cb.value.toLowerCase()) cb.checked = true;
+      if (normalized === "true" || plain(normalized) === plain(cb.value.toLowerCase()))
+        cb.checked = true;
       else if (normalized === "false" || normalized === "") cb.checked = false;
       else return false;
     } else {
@@ -114,24 +135,23 @@ export function applyFieldValue(
 
   if (el instanceof HTMLSelectElement) {
     const options = Array.from(el.options);
-    const available = new Set(options.map((opt) => opt.value));
 
     if (el.multiple) {
       const list = isScalar(value) ? [value] : value;
       if (list !== null && !isScalarArray(list)) return false;
-      const wanted = new Set((list ?? []).map(String));
-      if ([...wanted].some((item) => !available.has(item))) return false;
+      const chosen = (list ?? []).map((item) => findOption(options, item));
+      if (chosen.some((item) => item === undefined)) return false;
       options.forEach((opt) => {
-        opt.selected = wanted.has(opt.value);
+        opt.selected = chosen.includes(opt);
       });
       el.dispatchEvent(new Event("change", { bubbles: true }));
       return true;
     }
 
     if (value !== null && !isScalar(value)) return false;
-    const nextValue = value === null ? "" : String(value);
-    if (!available.has(nextValue)) return false;
-    el.value = nextValue;
+    const option = findOption(options, value === null ? "" : value);
+    if (!option) return false;
+    el.value = option.value;
     el.dispatchEvent(new Event("change", { bubbles: true }));
     return true;
   }
