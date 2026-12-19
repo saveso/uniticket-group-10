@@ -130,11 +130,11 @@ def make_field(
     )
 
 
-def test_triage_has_search_schema_and_shared_tools():
+def test_triage_has_search_and_shared_tools():
     tool_names = {tool.name for tool in tools.triage_tools}
+    assert "get_form_schema" not in tool_names  # lo usa il grafo, non il modello
     assert {
         "find_ticket_categories",
-        "get_form_schema",
         "suggest_follow_up_suggestions",
         "search_unical_web",
         "form_filling_handoff",

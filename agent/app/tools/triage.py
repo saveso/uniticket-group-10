@@ -121,5 +121,6 @@ async def form_filling_handoff(runtime: ToolRuntime[ConversationContext]):
     )
 
 
-# Il grafo chiama suggest_tickets per mostrare le schede.
-triage_tools = [find_ticket_categories, get_form_schema, *SHARED_TOOLS, form_filling_handoff]
+# Il grafo chiama suggest_tickets per mostrare le schede. get_form_schema non è tra i tool: lo usa il nodo di
+# sincronizzazione per leggere lo schema del modulo aperto, e al triage non serve.
+triage_tools = [find_ticket_categories, *SHARED_TOOLS, form_filling_handoff]

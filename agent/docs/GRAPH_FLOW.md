@@ -20,7 +20,10 @@ flowchart TD
 
 Without an open form, `state_sync` selects triage. With an open form, it loads the schema and field
 values and uses the active agent, defaulting to the form filler if none has been selected yet.
-A handoff changes `current_agent` and returns to `state_sync` in the same turn.
+A handoff changes `current_agent` and returns to `state_sync` in the same turn. With a form open, the form filler hands
+off to triage when the user asks for another service; triage hands back when the user wants to go on with the open
+form. Opening another form from a card always goes to the form filler. Triage reads no form schema: `get_form_schema`
+is used only by `state_sync`.
 
 ## Input guardrail
 
@@ -93,8 +96,9 @@ If `NONE` is still the most likely hypothesis after one question, `ASK` becomes 
 ## Form filler
 
 [create_form_filler_agent()](../app/agents/form_filler.py) uses the LangChain model and tool loop.
-It receives the open form's schema and values. `set_field` applies a value to a field, while
-`validate_form` checks collected values through the UniTicket API. The form filler owns `validate_form`.
+It receives the open form's schema and values. `set_field` applies a value to a field and `attach_document` puts the
+document given in the chat in an attachment field. The values are checked through the UniTicket API by `ShowProgress`
+(below), not by a tool: the model never called the `validate_form` tool it had, which was removed.
 
 The user should need as few messages as possible, so the assistant asks for everything that is missing in one message.
 What is missing is computed by the code, not by the model. Before every model call `ShowProgress`:

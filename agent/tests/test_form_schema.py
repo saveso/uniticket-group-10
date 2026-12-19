@@ -99,7 +99,7 @@ def test_client_rejects_invalid_responses():
 
 # L'agente vede solo ticket_id; il tool restituisce il JSON senza perdere vincoli.
 def test_tool_is_registered_and_returns_schema():
-    assert tools.get_form_schema in tools.triage_tools
+    assert tools.get_form_schema not in tools.triage_tools  # lo chiama il nodo di sincronizzazione
     parameters = convert_to_openai_tool(tools.get_form_schema)["function"]["parameters"]
     assert set(parameters["properties"]) == {"ticket_id"}
     client = AsyncMock(spec=UniTicketAPI)
