@@ -14,6 +14,13 @@ class TaxpayerData(BaseModel):
     country: str = Field(description="Country of birth")
 
 
+class MemoryContext(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    enabled: bool = False
+    asked: bool = False
+    values: dict[str, str] = Field(default_factory=dict)
+
+
 class UserContext(BaseModel):
     model_config = ConfigDict(frozen=True)
     first_name: str
@@ -22,6 +29,11 @@ class UserContext(BaseModel):
     identifier: int | None = Field(description="University registration number (matricola) of the student or employee; null when unavailable.")
     is_employee: bool = Field(description="Whether the user is a university employee.")
     taxpayer_data: TaxpayerData | None = Field(default=None, description="Personal and birth information decoded from the user's Italian tax code.")
+    memory: MemoryContext | None = Field(default=None, description=(
+        "The assistant's memory: `enabled` says whether the user turned it on, `asked` whether the user was already "
+        "asked about it, `values` the data the user asked to remember for the next forms (only when it is on): "
+        "cellulare (phone), corso (degree course), dipartimento (department), indirizzo (home address), "
+        "carriera_precedente (previous career)."))
 
     def as_context(self) -> str:
         data = self.model_dump(mode="json")

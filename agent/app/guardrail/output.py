@@ -51,6 +51,7 @@ def own_data(user: UserContext) -> set[str]:
     """Le parole dei dati che sappiamo già dell'utente: nome, email, matricola e quelli del codice fiscale."""
     data = user.model_dump(mode="json", exclude={"is_employee"})
     data |= data.pop("taxpayer_data") or {}
+    data |= ((data.pop("memory") or {}).get("values") or {})
     # la data di nascita nei moduli si scrive anche così: 31/12/2004
     data["birthday"] = "/".join(reversed((data.get("date") or "").split("-")))
     return words(" ".join(str(value) for value in data.values() if value))

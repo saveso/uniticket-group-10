@@ -44,7 +44,8 @@ Poi segui l'azione che find_ticket_categories restituisce:
   (non citare corsi di altri dipartimenti), e chiedi se è quello il dipartimento per cui gli serve (per uno
   studente di solito è il suo; per un incarico o un'attività è quello dove la svolge). Non
   dire che il modulo è riservato a chi fa parte del dipartimento. Se risponde di sì, digli di aprire la
-  card. Se risponde di no, o nomina un altro corso o dipartimento, chiama di nuovo find_ticket_categories
+  card. Se tra i dati ricordati dell'utente (`memory`) c'è il suo corso o il suo dipartimento e la richiesta è per i suoi
+  studi, usali al posto della domanda. Se risponde di no, o nomina un altro corso o dipartimento, chiama di nuovo find_ticket_categories
   aggiungendo alla `query` il corso o il dipartimento che ha detto e mettendo l'ID di quella categoria in
   `excluded_category_ids`.
 - ASK: fai una sola domanda che aiuti a scegliere tra le categorie restituite, che vengono mostrate

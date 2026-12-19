@@ -2,7 +2,9 @@
 
 from typing import Any
 
-from ..client.context import TaxpayerData, UserContext
+from pydantic import ValidationError
+
+from ..client.context import MemoryContext, TaxpayerData, UserContext
 
 
 def _to_identifier(raw: Any) -> int | None:
@@ -10,6 +12,16 @@ def _to_identifier(raw: Any) -> int | None:
     if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
         return None
     return raw
+
+
+def _to_memory(raw: Any) -> MemoryContext | None:
+    """La memoria come la manda Django; None se manca o è malformata, come se fosse spenta."""
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return MemoryContext.model_validate(raw)
+    except ValidationError:
+        return None
 
 
 def _to_category_id(raw: Any) -> int | None:
@@ -39,6 +51,7 @@ def map_conversation_context(request_data: dict[str, Any]) -> dict[str, Any]:
             taxpayer_data=taxpayer_data,
             identifier=_to_identifier(user_ctx_data.get("identifier")),
             is_employee=bool(user_ctx_data.get("is_employee", False)),
+            memory=_to_memory(user_ctx_data.get("memory")),
         ),
         "category_id": category_id,
     }

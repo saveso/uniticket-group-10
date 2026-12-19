@@ -21,7 +21,9 @@ ALLOWED_EVENTS = {
     EventType.CUSTOM,
 }
 # le card da mostrare e i valori da scrivere nel modulo
-SHOWN_RESULTS = {"suggest_tickets", "set_field", "attach_document"}
+SHOWN_RESULTS = {"suggest_tickets", "set_field", "attach_document", "remember", "set_memory"}
+# i tool il cui risultato il widget applica (nella pagina o nella memoria): se non è riuscito sa solo questo
+APPLIED_BY_WIDGET = {"set_field", "attach_document", "remember", "set_memory"}
 # degli altri tool usati, il widget mostra solo che hanno finito
 HIDDEN_RESULT = "true"
 # se un campo non è stato scritto, il widget deve sapere solo questo
@@ -66,7 +68,7 @@ def browser_result(name: str | None, content: str) -> str:
     """Il risultato di un tool come lo vede il widget: le card e i valori da scrivere, degli altri solo che hanno finito."""
     if name not in SHOWN_RESULTS:
         return HIDDEN_RESULT
-    if name in ("set_field", "attach_document") and not applied(content):
+    if name in APPLIED_BY_WIDGET and not applied(content):
         return NOT_APPLIED
     return content
 

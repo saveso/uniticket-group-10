@@ -2,7 +2,7 @@
 
 import json
 import re
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -211,4 +211,67 @@ async def attach_document(field_id: str, runtime: ToolRuntime[ConversationContex
 
 
 # La validazione la fa lo stato del modulo (ShowProgress), non un tool: il modello non la chiamava mai.
-form_filler_tools = [set_field, attach_document, *SHARED_TOOLS, triage_handoff]
+# La memoria: i dati dell'utente che si possono ricordare, e il sì che la accende.
+MEMORY_KEYS = ("cellulare", "corso", "dipartimento", "indirizzo", "carriera_precedente")
+MAX_REMEMBERED = 300
+# "Sì", "sì, ricordali", "ok", "va bene", "certo", "yes": la risposta alla domanda se ricordare i dati
+YES = re.compile(r"^\W*(s[iì]\b|yes\b|ok\b|okay\b|va bene\b|certo\b|d'accordo\b|ricorda)", re.IGNORECASE)
+
+
+def last_user_text(messages) -> str:
+    return next((message.text for message in reversed(list(messages or [])) if isinstance(message, HumanMessage)), "")
+
+
+def turned_on_in_turn(messages) -> bool:
+    """Se in questo turno, dopo l'ultimo messaggio dell'utente, set_memory ha acceso la memoria."""
+    for message in reversed(list(messages or [])):
+        if isinstance(message, HumanMessage):
+            return False
+        if isinstance(message, ToolMessage) and message.name == "set_memory":
+            try:
+                result = json.loads(message.text)
+            except ValueError:
+                continue
+            if result.get("ok") is True:
+                return result.get("enabled") is True
+    return False
+
+
+def memory_on(runtime: ToolRuntime[ConversationContext]) -> bool:
+    """La memoria è accesa: lo era all'inizio del turno, oppure l'utente l'ha appena accesa."""
+    memory = runtime.context.user.memory
+    return bool(memory and memory.enabled) or turned_on_in_turn((runtime.state or {}).get("messages"))
+
+
+@tool(parse_docstring=True)
+async def set_memory(enabled: bool, runtime: ToolRuntime[ConversationContext]) -> dict:
+    """Accende o spegne la memoria dell'assistente quando l'utente risponde alla domanda se ricordare i suoi dati.
+
+    Il widget salva la scelta; l'utente la cambia quando vuole dalle impostazioni della chat.
+
+    Args:
+        enabled: true se l'utente ha detto di sì, false se ha detto di no.
+    """
+    if enabled and not YES.match(last_user_text((runtime.state or {}).get("messages"))):
+        # un sì non dipende dal modello: senza un sì nell'ultimo messaggio la memoria resta spenta
+        return {"ok": False, "error": "L'utente non ha detto di sì: la memoria resta spenta."}
+    return {"ok": True, "enabled": enabled}
+
+
+@tool(parse_docstring=True)
+async def remember(key: Literal[MEMORY_KEYS], value: str, runtime: ToolRuntime[ConversationContext]) -> dict:
+    """Ricorda un dato dell'utente per i prossimi moduli. Solo a memoria accesa e solo i dati dell'utente.
+
+    Args:
+        key: Quale dato: cellulare, corso (di studio), dipartimento, indirizzo (di residenza) o carriera_precedente.
+        value: Il valore come l'ha dato l'utente.
+    """
+    if not memory_on(runtime):
+        return {"ok": False, "key": key, "error": "La memoria è spenta: non ricordare niente."}
+    value = " ".join(str(value).split())[:MAX_REMEMBERED]
+    if not value:
+        return {"ok": False, "key": key, "error": "Il valore è vuoto."}
+    return {"ok": True, "key": key, "value": value}
+
+
+form_filler_tools = [set_field, attach_document, remember, set_memory, *SHARED_TOOLS, triage_handoff]

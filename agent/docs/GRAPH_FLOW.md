@@ -153,6 +153,22 @@ gives a valid code and its check character confirms it. The widget sends the tex
   refuses, are shortened. If the widget cannot attach it, for example after a reload, the field is missing again at
   the next message.
 
+## Memory
+
+The user can ask the assistant to remember their data for the next forms: phone, degree course, department, home
+address and previous career, the data that forms ask often and the uniTicket profile does not have. Django keeps them
+(`AssistantMemory`, [memory.py](../../uniticket/extensions/assistant/memory.py)) and sends them with the user's context,
+under `memory`, only when memory is on.
+
+- Memory is off until the user says yes. The first time the user gives one of those data, the form filler asks once,
+  with quick replies; the answer goes to `set_memory`, which turns memory on only if the user's last message is a yes.
+  The user changes it at any time from the settings of the chat, where each value can be seen and deleted; turning it
+  off forgets everything, and after a year without use the data are deleted.
+- When memory is on, the form filler fills fields with its values and says which ones it took from memory. A new value
+  given by the user is saved with `remember`, only for the keys above and only for the user's own data.
+- Like `set_field`, `remember` and `set_memory` only decide: the widget writes to Django, with the CSRF token. Triage
+  uses a remembered course or department instead of asking for the department.
+
 ## When a shared tool fails
 
 Both agents have the tools in [shared.py](../app/tools/shared.py): `search_unical_web` and
