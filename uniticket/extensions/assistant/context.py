@@ -29,6 +29,15 @@ def _get_identifier(user) -> tuple[int | None, bool]:
     return None, False
 
 
+def _memory(user) -> dict | None:
+    """La memoria dell'utente per l'agente; None per un utente che non è nel database."""
+    if not getattr(user, "pk", None):
+        return None
+    from .memory import memory_context  # importa i modelli solo quando serve
+
+    return memory_context(user)
+
+
 def get_user_context(request) -> dict:
     """Nome, cognome, email, matricola e dati del codice fiscale dell'utente; vuoto se non c'è un utente."""
     user = getattr(request, "user", None)
@@ -42,4 +51,6 @@ def get_user_context(request) -> dict:
         "taxpayer_data": decode_taxpayer_id(getattr(user, "taxpayer_id", "") or ""),
         "identifier": identifier,
         "is_employee": is_employee,
+        # i dati che l'utente ha chiesto di ricordare, solo se la memoria è accesa
+        "memory": _memory(user),
     }

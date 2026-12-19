@@ -33,6 +33,7 @@ class AgUiProxyTests(ProxyTestCase):
         self.assertEqual(json.loads(request.content), self.payload | {"user": {
             "first_name": "", "last_name": "", "email": "", "taxpayer_data": None,
             "identifier": None, "is_employee": False,
+            "memory": {"enabled": False, "asked": False, "values": {}},
         }})
         self.assertEqual(request.headers["Accept"], "text/event-stream")
 

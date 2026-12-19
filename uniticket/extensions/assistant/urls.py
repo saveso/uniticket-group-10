@@ -5,6 +5,7 @@ from .thread import CreateThreadView, CurrentThreadView, ThreadMessagesView
 from .api import AgentProxyView
 from .catalog import AvailableCategoriesView, AvailableStructuresView
 from .document import DocumentTextView
+from .memory import MemoryValueView, MemoryView
 
 from .search import CategorySearchView
 from .form_schema_api import CategoryFormSchemaView
@@ -18,6 +19,9 @@ urlpatterns = [
     path("api/assistant/categories/<int:category_id>/form-validation/", CategoryFormValidationView.as_view(), name="assistant_form_validation"),
     path("api/assistant/search/", CategorySearchView.as_view(), name="assistant_search"),
     path("api/assistant/document/", DocumentTextView.as_view(), name="assistant_document"),
+    path("api/assistant/memory/", MemoryView.as_view(), name="assistant-memory"),
+    path("api/assistant/memory/values/", MemoryValueView.as_view(), name="assistant-memory-values"),
+    path("api/assistant/memory/values/<str:key>/", MemoryValueView.as_view(), name="assistant-memory-value"),
     path("api/assistant/thread/new/", CreateThreadView.as_view(), name="assistant-thread-new"),
     path("api/assistant/thread/current/", CurrentThreadView.as_view(), name="assistant-thread-current"),
     path("api/assistant/thread/<uuid:thread_id>/messages/", ThreadMessagesView.as_view(),

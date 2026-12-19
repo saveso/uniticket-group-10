@@ -61,6 +61,7 @@ class UserContextTest(SimpleTestCase):
             "taxpayer_data": None,
             "identifier": None,
             "is_employee": False,
+            "memory": None,
         })
 
     def test_get_user_context_without_authenticated_user(self):
