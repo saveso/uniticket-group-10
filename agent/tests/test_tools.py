@@ -755,3 +755,17 @@ def test_set_field_reads_the_schema_again_when_the_state_has_another_form():
 
     assert get_set_field_result(result.update)["ok"] is True
     client.get_form_schema.assert_awaited_once_with(10)
+
+
+def test_set_field_warns_when_a_fiscal_code_is_not_valid():
+    """Il valore resta nel campo, ma il modello sa che non è valido e lo dice all'utente."""
+    client = Mock(spec=UniTicketAPI)
+    field = make_field("codice_fiscale", label="Codice Fiscale", field_type="text")
+    schema = FormSchema(category_id=10, module_id=3, fields=[field]).model_dump(exclude_unset=True)
+
+    wrong, _ = run_set_field(client, "codice_fiscale", "FFRASDLASK123VV", state_schema=schema)
+    right, _ = run_set_field(client, "codice_fiscale", "RSSMRA02B14D086U", state_schema=schema)
+
+    assert wrong.update["form_fields"] == {"codice_fiscale": "FFRASDLASK123VV"}
+    assert "non è un codice fiscale valido" in get_set_field_result(wrong.update)["warning"]
+    assert "warning" not in get_set_field_result(right.update)

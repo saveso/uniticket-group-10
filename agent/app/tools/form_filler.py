@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 from ..client.api import FormSchema
 from ..client.context import ConversationContext
-from ..forms.values import as_text, field_value, is_empty
+from ..forms.values import as_text, asks_fiscal_code, field_value, fiscal_code, is_empty, valid_fiscal_code
 from .shared import SHARED_TOOLS
 
 
@@ -114,19 +114,22 @@ async def set_field(
                 "l'utente te lo chiede esplicitamente: in quel caso richiama set_field con overwrite=true."
             ),
         }
+    result = {
+        "ok": True,
+        "field_id": normalized_field_id,
+        "value": value,
+        "message": "Form fields successfully updated.",
+    }
+    if asks_fiscal_code(editable_fields[normalized_field_id]) and value and not valid_fiscal_code(value):
+        # è un valore dell'utente e resta nel campo, ma uniTicket o l'ufficio lo rifiuterebbero: va detto subito
+        result["warning"] = (f"{value!r} non è un codice fiscale valido. Dillo all'utente e chiedigli di controllarlo; "
+                             "non dire che il codice è a posto.")
     return Command(
         update={
             "form_fields": {normalized_field_id: value},
             "messages": [
                 ToolMessage(
-                    content=json.dumps(
-                        {
-                            "ok": True,
-                            "field_id": normalized_field_id,
-                            "value": value,
-                            "message": "Form fields successfully updated.",
-                        }
-                    ),
+                    content=json.dumps(result),
                     tool_call_id=runtime.tool_call_id,
                 )
             ],
@@ -294,6 +297,12 @@ async def remember(key: Literal[MEMORY_KEYS], value: str, runtime: ToolRuntime[C
     value = " ".join(str(value).split())[:MAX_REMEMBERED]
     if not value:
         return {"ok": False, "key": key, "error": "Il valore è vuoto."}
+    if key == "codice_fiscale":
+        if not valid_fiscal_code(value):
+            # Django lo rifiuterebbe: lo sappiamo subito, e il modello non dice di averlo ricordato
+            return {"ok": False, "key": key, "error": (f"{value!r} non è un codice fiscale valido: non l'ho ricordato. "
+                                                       "Dillo all'utente e chiedigli di controllarlo.")}
+        value = fiscal_code(value)
     return {"ok": True, "key": key, "value": value}
 
 

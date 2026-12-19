@@ -9,6 +9,8 @@ typesafe-sdk==0.7.5
 langchain==1.4.9
 langchain-ollama==1.1.0
 langchain-openai==1.8.11
+# lo stesso controllo del codice fiscale di Django (assistant/memory.py)
+python-codicefiscale==0.12.1
 tavily-python==0.8.5
 # Required by fastapi, whose telemetry passes arguments by position to get_logger, which 1.46 no longer accepts.
 opentelemetry-api<1.46

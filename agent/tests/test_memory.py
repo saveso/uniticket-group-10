@@ -97,3 +97,12 @@ def test_remembered_values_count_as_the_users_own_data_for_the_answer_guard():
     user = UserContext(first_name="Mario", last_name="Rossi", email="m@unical.it", identifier=None, is_employee=False,
                        memory=MemoryContext(enabled=True, asked=True, values={"indirizzo": "Via Popilia 12"}))
     assert {"via", "popilia", "12"} <= own_data(user)
+
+
+def test_an_invalid_fiscal_code_is_not_remembered_and_the_model_is_told():
+    # come nel test dal vivo: 15 caratteri, formato sbagliato
+    result = run(remember, runtime(ON), key="codice_fiscale", value="FFRASDLASK123VV")
+    assert result["ok"] is False
+    assert "non è un codice fiscale valido" in result["error"]
+    good = run(remember, runtime(ON), key="codice_fiscale", value="rssmra02b14 d086u")
+    assert good == {"ok": True, "key": "codice_fiscale", "value": "RSSMRA02B14D086U"}

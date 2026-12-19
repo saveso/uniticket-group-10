@@ -150,6 +150,24 @@ def canonical_values(schema: dict, values: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def fiscal_code(value: Any) -> str:
+    """Un codice fiscale come si scrive: senza spazi e in maiuscolo."""
+    return "".join(str(value).split()).upper()
+
+
+def valid_fiscal_code(value: Any) -> bool:
+    """Se il valore è un codice fiscale valido, carattere di controllo compreso."""
+    from codicefiscale import codicefiscale
+
+    return codicefiscale.is_valid(fiscal_code(value))
+
+
+def asks_fiscal_code(field: FormField) -> bool:
+    """Se il campo chiede un codice fiscale, dal nome o dall'etichetta."""
+    text = f"{field.id} {field.label}".lower().replace("_", " ")
+    return "codice fiscale" in text
+
+
 def is_empty(value: Any) -> bool:
     """Un campo senza valore: vuoto, non spuntato o senza opzioni scelte."""
     return value is None or value is False or value == "" or value == []
