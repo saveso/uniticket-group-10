@@ -168,7 +168,12 @@ under `memory`, only when memory is on.
   The user changes it at any time from the settings of the chat, where each value can be seen and deleted; turning it
   off forgets everything, and after a year without use the data are deleted.
 - When memory is on, the form filler fills fields with its values and says which ones it took from memory. A new value
-  given by the user is saved with `remember`, only for the keys above and only for the user's own data.
+  given by the user is saved with `remember`, only for the keys above and only for the user's own data. Since the model
+  tended to fill the fields and forget `remember`, the code finds the values to remember
+  ([forms/memory.py](../app/forms/memory.py)): from the fields just written that match a memory item (by label, with
+  exclusions such as an institute's email or a trainee's matricola), the ones that memory does not have yet and the
+  profile does not give. `ShowProgress` lists them in the form status, and the model calls `remember` for those that
+  are really the user's. With memory off and the user never asked, the same list reminds it to ask the question.
 - Like `set_field`, `remember` and `set_memory` only decide: the widget writes to Django, with the CSRF token. Triage
   uses a remembered course or department instead of asking for the department.
 

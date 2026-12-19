@@ -1,0 +1,74 @@
+from app.client.context import MemoryContext, TaxpayerData, UserContext
+from app.forms.memory import memory_key, memory_note, to_remember
+
+import pytest
+
+
+@pytest.mark.parametrize("label, key", [
+    ("Cellulare", "cellulare"), ("Recapito telefonico", "cellulare"),
+    ("E-mail", "email_personale"), ("Email personale", "email_personale"),
+    ("Indirizzo email istituzionale", None), ("E-mail istituto", None),
+    ("Iscritto/a al corso di laurea:", "corso"), ("Corso di studio di appartenenza", "corso"),
+    ("Corso di studio e ateneo precedente carriera", "carriera_precedente"), ("Anno di corso", None),
+    ("Dipartimento", "dipartimento"), ("Dipartimento di afferenza", "struttura_di_afferenza"),
+    ("Al direttore del dipartimento", None),
+    ("Matricola", "matricola"), ("Matricola del tirocinante", None),
+    ("Codice fiscale", "codice_fiscale"), ("Codice fiscale istituto", None),
+    ("Data di nascita", "data_di_nascita"), ("Luogo e provincia di nascita", "luogo_di_nascita"),
+    ("Indirizzo di residenza", "indirizzo"), ("Residente in", "indirizzo"), ("Provincia di residenza", None),
+    ("Qualifica richiedente", "qualifica"), ("Oggetto", None),
+])
+def test_which_memory_item_a_field_asks_for(label, key):
+    assert memory_key({"id": "x", "label": label}) == key
+
+
+SCHEMA = {"fields": [
+    {"id": "codice_fiscale", "label": "Codice Fiscale"},
+    {"id": "iscritto_al_corso", "label": "Iscritto al corso di laurea in"},
+    {"id": "carriera", "label": "Corso di studio e ateneo precedente carriera"},
+    {"id": "cellulare", "label": "Cellulare"},
+    {"id": "email", "label": "Indirizzo e-mail"},
+    {"id": "privacy", "label": "Dichiaro di aver letto"},
+]}
+# come nel test dal vivo: codice fiscale sbagliato, corso e carriera nuovi, cellulare già in memoria
+VALUES = {"codice_fiscale": "RMNRDRR2132EC52T", "iscritto_al_corso": "Informatica",
+          "carriera": "Laurea in informatica, Università della Calabria", "cellulare": "347 1234567",
+          "email": "mario.rossi@unical.it", "privacy": True}
+
+
+def user(memory, taxpayer=None):
+    return UserContext(first_name="mario", last_name="rossi", email="mario.rossi@unical.it", identifier=None,
+                       is_employee=False, taxpayer_data=taxpayer, memory=memory)
+
+
+def test_memory_on_lists_the_new_data_of_the_form_and_nothing_else():
+    memory = MemoryContext(enabled=True, asked=True, values={"cellulare": "3471234567"})
+
+    assert to_remember(SCHEMA, VALUES, user(memory)) == [
+        ("corso", "Informatica", "Iscritto al corso di laurea in"),
+        ("carriera_precedente", "Laurea in informatica, Università della Calabria",
+         "Corso di studio e ateneo precedente carriera"),
+        # il cellulare con lo spazio è diverso da quello in memoria: si aggiorna
+        ("cellulare", "347 1234567", "Cellulare"),
+    ]
+    note = memory_note(SCHEMA, VALUES, user(memory), set())
+    assert "Call remember now" in note and "corso = Informatica" in note
+    # già ricordati in questo turno: non si chiedono più
+    assert [key for key, _, _ in to_remember(SCHEMA, VALUES, user(memory), {"corso", "cellulare"})] == [
+        "carriera_precedente"]
+
+
+def test_a_valid_fiscal_code_is_listed_unless_the_profile_has_one():
+    values = {**VALUES, "codice_fiscale": "rssmra02b14d086u"}
+    memory = MemoryContext(enabled=True, asked=True)
+    assert ("codice_fiscale", "RSSMRA02B14D086U", "Codice Fiscale") in to_remember(SCHEMA, values, user(memory))
+    taxpayer = TaxpayerData(taxpayer_id="RSSMRA80A01H501U", date="1980-01-01", gender="male", province="RM",
+                            city="Roma", country="Italia")
+    assert "codice_fiscale" not in [key for key, _, _ in to_remember(SCHEMA, values, user(memory, taxpayer))]
+
+
+def test_with_memory_off_the_question_is_asked_once_and_then_never():
+    never_asked = memory_note(SCHEMA, VALUES, user(MemoryContext()), set())
+    assert "never asked" in never_asked and "Sì, ricordali" in never_asked
+    assert memory_note(SCHEMA, VALUES, user(MemoryContext(asked=True)), set()) == ""
+    assert memory_note(SCHEMA, VALUES, user(None), set()) == ""

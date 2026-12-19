@@ -1,0 +1,133 @@
+"""Quali valori del modulo vanno nella memoria dell'assistente: lo calcola il codice, il modello conferma.
+
+Con la memoria accesa, il form filler dovrebbe ricordare i dati che l'utente dà. Nei test il modello compilava i campi
+e dimenticava di chiamare remember: qui il codice riconosce, dai campi appena scritti, i valori che corrispondono a un
+dato della memoria e che la memoria non ha ancora, e li elenca nello stato del modulo. Il modello li ricorda, saltando
+quelli che non sono davvero dell'utente.
+"""
+
+import json
+import re
+from typing import Any
+
+from langchain_core.messages import AnyMessage, HumanMessage, ToolMessage
+
+from ..client.context import UserContext
+from .values import fiscal_code, valid_fiscal_code
+
+# I dati che si possono ricordare: le stesse chiavi di Django (assistant/memory.py).
+MEMORY_KEYS = ("cellulare", "email_personale", "indirizzo", "corso", "dipartimento", "carriera_precedente", "matricola",
+               "codice_fiscale", "data_di_nascita", "luogo_di_nascita", "struttura_di_afferenza", "qualifica")
+
+# Campi che sembrano un dato della memoria ma sono di altri o d'altro: l'istituto, il tirocinante, il direttore, l'anno
+# di corso che cambia ogni anno, le dichiarazioni.
+NOT_MINE = re.compile(r"istitu|tirocinant|direttore|delegat|genitor|coniuge|figli|anno di corso|dichiar|classe "
+                      r"concorsuale|catalogo|fondo")
+# Dal più specifico al più generico: "corso di studio e ateneo precedente carriera" è la carriera precedente, non il
+# corso; "dipartimento di afferenza" è la struttura di chi lavora, non il dipartimento di chi studia.
+FIELD_KEYS = (
+    ("carriera_precedente", re.compile(r"carriera precedente|precedente carriera|ateneo precedente")),
+    ("email_personale", re.compile(r"e-?mail|posta elettronica")),
+    ("cellulare", re.compile(r"cellulare|telefon")),
+    ("codice_fiscale", re.compile(r"codice fiscale")),
+    ("matricola", re.compile(r"matricola")),
+    ("data_di_nascita", re.compile(r"data di nascita")),
+    ("luogo_di_nascita", re.compile(r"(luogo|comune|provincia)( e provincia)? di nascita")),
+    ("struttura_di_afferenza", re.compile(r"afferenza")),
+    ("dipartimento", re.compile(r"dipartimento")),
+    ("corso", re.compile(r"corso di (laurea|studi?)|al corso")),
+    ("indirizzo", re.compile(r"indirizzo di residenza|residente in|residenza|^indirizzo$")),
+    ("qualifica", re.compile(r"qualifica|ruolo")),
+)
+
+
+def memory_key(field: dict) -> str | None:
+    """Il dato della memoria che il campo chiede, dall'etichetta o dal nome; None se non ne chiede uno."""
+    text = " ".join(f"{field.get('label') or ''} {field.get('id') or ''}".lower().replace("_", " ").split())
+    if NOT_MINE.search(text):
+        return None
+    for key, pattern in FIELD_KEYS:
+        if pattern.search(text):
+            # "luogo e provincia di residenza" è solo una parte dell'indirizzo
+            if key == "indirizzo" and re.search(r"provincia|luogo|\bcap\b|comune|citt", text):
+                return None
+            return key
+    return None
+
+
+def plain(value: Any) -> str:
+    return " ".join(str(value).split()).casefold()
+
+
+def from_profile(key: str, value: Any, user: UserContext) -> bool:
+    """Se il dato lo dà già il profilo di uniTicket, che vale più della memoria."""
+    taxpayer = user.taxpayer_data
+    if key == "codice_fiscale":
+        return taxpayer is not None
+    if key in ("data_di_nascita", "luogo_di_nascita"):
+        return taxpayer is not None
+    if key == "matricola":
+        return bool(user.identifier)
+    if key == "email_personale":
+        return plain(value) == plain(user.email)
+    return False
+
+
+def to_remember(schema: dict, values: dict[str, Any], user: UserContext,
+                remembered_now: set[str] = frozenset()) -> list[tuple[str, str, str]]:
+    """I valori del modulo da ricordare: (chiave, valore, etichetta del campo), uno per chiave.
+
+    Solo quelli che corrispondono a un dato della memoria, che la memoria non ha già uguale, che il profilo non dà,
+    e che non sono stati ricordati in questo turno. Un codice fiscale solo se è valido.
+    """
+    memory = user.memory.values if user.memory else {}
+    found: dict[str, tuple[str, str, str]] = {}
+    for field in schema.get("fields") or []:
+        key = memory_key(field)
+        value = values.get(field.get("id"))
+        if key is None or key in found or key in remembered_now or isinstance(value, (bool, list, dict)):
+            continue
+        text = " ".join(str(value or "").split())
+        if not text or plain(text) == plain(memory.get(key, "")) or from_profile(key, text, user):
+            continue
+        if key == "codice_fiscale":
+            if not valid_fiscal_code(text):
+                continue
+            text = fiscal_code(text)
+        found[key] = (key, text, " ".join(str(field.get("label") or field.get("id")).split()))
+    return list(found.values())
+
+
+def remembered_in_turn(messages: list[AnyMessage]) -> set[str]:
+    """I dati che remember ha già ricordato in questo turno, dopo l'ultimo messaggio dell'utente."""
+    keys = set()
+    for message in reversed(list(messages or [])):
+        if isinstance(message, HumanMessage):
+            break
+        if isinstance(message, ToolMessage) and message.name == "remember":
+            try:
+                result = json.loads(message.text)
+            except ValueError:
+                continue
+            if result.get("ok") is True and isinstance(result.get("key"), str):
+                keys.add(result["key"])
+    return keys
+
+
+def memory_note(schema: dict, values: dict[str, Any], user: UserContext, remembered_now: set[str]) -> str:
+    """La parte dello stato del modulo sulla memoria: cosa ricordare adesso, o la domanda da fare. Vuota se niente."""
+    memory = user.memory
+    if memory is None:
+        return ""
+    pending = to_remember(schema, values, user, remembered_now)
+    if not pending:
+        return ""
+    lines = "\n".join(f"- {key} = {value} (field «{label}»)" for key, value, label in pending)
+    if memory.enabled:
+        return ("#Memory#\nMemory is on and it does not have these values of the form yet. Call remember now for each "
+                "one that is the user's own data, and skip the ones that are not:\n" + lines)
+    if not memory.asked:
+        return ("#Memory#\nMemory is off and the user was never asked about it. The form has data that memory could "
+                "keep:\n" + lines + "\nEnd your answer by asking once whether you should remember their data for "
+                "the next forms, with the quick replies \"Sì, ricordali\" and \"No, grazie\".")
+    return ""

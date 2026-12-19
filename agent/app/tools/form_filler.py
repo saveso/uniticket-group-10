@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from ..client.api import FormSchema
 from ..client.context import ConversationContext
+from ..forms.memory import MEMORY_KEYS
 from ..forms.values import as_text, asks_fiscal_code, field_value, fiscal_code, is_empty, valid_fiscal_code
 from .shared import SHARED_TOOLS
 
@@ -214,9 +215,7 @@ async def attach_document(field_id: str, runtime: ToolRuntime[ConversationContex
 
 
 # La validazione la fa lo stato del modulo (ShowProgress), non un tool: il modello non la chiamava mai.
-# La memoria: i dati dell'utente che si possono ricordare, e il sì che la accende.
-MEMORY_KEYS = ("cellulare", "email_personale", "indirizzo", "corso", "dipartimento", "carriera_precedente", "matricola",
-               "codice_fiscale", "data_di_nascita", "luogo_di_nascita", "struttura_di_afferenza", "qualifica")
+# La memoria: il sì che la accende; le chiavi sono in forms/memory.py, con il riconoscimento dei campi.
 MAX_REMEMBERED = 300
 # "Sì", "sì, ricordali", "ok", "va bene", "certo", "yes": la risposta alla domanda se ricordare i dati
 YES = re.compile(r"^\W*(s[iì]\b|yes\b|ok\b|okay\b|va bene\b|certo\b|d'accordo\b|ricorda)", re.IGNORECASE)

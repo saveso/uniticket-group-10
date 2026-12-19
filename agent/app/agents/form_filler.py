@@ -12,6 +12,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage
 
 from ..client.context import ConversationContext
+from ..forms.memory import memory_note, remembered_in_turn
 from ..forms.progress import form_progress, status_text
 from ..guardrail.node import HideStopped
 from ..guardrail.output import CheckAnswer, OutputGuard
@@ -159,7 +160,11 @@ class ShowProgress(AgentMiddleware):
         progress = form_progress(schema, values)
         problems = await self.problems(request.runtime.context, schema, values) if progress.complete else None
         document = (request.state.get("document") or {}).get("name")
-        note = SystemMessage(content=status_text(progress, values, problems, document))
+        status = status_text(progress, values, problems, document)
+        # la memoria: i valori da ricordare li trova il codice, il modello conferma chiamando remember
+        user = getattr(request.runtime.context, "user", None)
+        memory = memory_note(schema, values, user, remembered_in_turn(request.messages)) if user else ""
+        note = SystemMessage(content=f"{status}\n\n{memory}" if memory else status)
         return await handler(request.override(messages=[*request.messages, note]))
 
     @staticmethod
