@@ -1,6 +1,9 @@
 """FastAPI AG-UI backend for UniTicket."""
 
+import asyncio
 import logging
+import os
+from contextlib import asynccontextmanager
 
 from ag_ui.core import RunAgentInput
 from ag_ui.encoder import EventEncoder
@@ -9,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from langgraph.checkpoint.memory import InMemorySaver
 
 from .client.client import UniTicketClient
+from .conversations import DAY, ConversationStore, open_store, retention_days, shown_messages
 from .client.context import ConversationContext
 from .ag_ui.mapper import map_conversation_context
 
@@ -21,14 +25,54 @@ logging.basicConfig(level=logging.WARNING)
 logging.getLogger("app.guardrail").setLevel(logging.INFO)
 # una riga per ogni risposta del modello: lunghezza del testo e tool chiamati (app/agents/answer.py)
 logging.getLogger("app.agents.answer").setLevel(logging.INFO)
-app = FastAPI(title="UniTicket assistant")
+# dove stanno le conversazioni e quante se ne cancellano (app/conversations.py)
+conversations_log = logging.getLogger("app.conversations")
+conversations_log.setLevel(logging.INFO)
 
-agent = UniTicketAgent(
-    name="uniticket",
-    graph=create_graph(checkpointer=InMemorySaver()),
-    emit_raw_events=False,
-    config={"recursion_limit": 12}, # <-- Quante iterazioni può fare l'agente per uno step, serve per evitare loop strani
-)
+
+def build_agent(store: ConversationStore) -> UniTicketAgent:
+    return UniTicketAgent(
+        name="uniticket",
+        graph=create_graph(checkpointer=store.checkpointer),
+        emit_raw_events=False,
+        config={"recursion_limit": 12}, # <-- Quante iterazioni può fare l'agente per uno step, serve per evitare loop strani
+    )
+
+
+# In memoria finché l'app non parte: con AGENT_DB_PATH, all'avvio, le conversazioni passano su SQLite.
+store = ConversationStore(InMemorySaver())
+agent = build_agent(store)
+
+
+async def forget_old_conversations(conversations: ConversationStore, days: int) -> None:
+    """All'avvio e poi una volta al giorno cancella le conversazioni non usate da `days` giorni."""
+    while True:
+        try:
+            old = await conversations.forget_older_than(days)
+            if old:
+                conversations_log.info("Cancellate %d conversazioni non usate da %d giorni", len(old), days)
+        except Exception:
+            conversations_log.exception("Non sono riuscito a cancellare le conversazioni vecchie")
+        await asyncio.sleep(DAY)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    global agent, store
+    path = os.getenv("AGENT_DB_PATH", "")
+    days = retention_days()
+    async with open_store(path) as saved:
+        store, agent = saved, build_agent(saved)
+        conversations_log.info("Conversazioni %s, cancellate dopo %d giorni senza uso",
+                               f"in {path}" if path else "in memoria", days)
+        cleaner = asyncio.create_task(forget_old_conversations(saved, days))
+        try:
+            yield
+        finally:
+            cleaner.cancel()
+
+
+app = FastAPI(title="UniTicket assistant", lifespan=lifespan)
 
 
 # Un giorno farà dei controlli seri... forse
@@ -63,6 +107,9 @@ async def run_agent(input_data: RunAgentInput, request: Request, session_cookie:
         logger.exception("Failed to map conversation context")
         raise HTTPException(status_code=422, detail="Invalid conversation context") from error
 
+    if input_data.thread_id:
+        await store.touch(input_data.thread_id)
+
     async def event_generator():
         async with UniTicketClient(session_cookie=session_cookie) as client:
             ctx = ConversationContext(uniticket=client, **context)
@@ -72,6 +119,13 @@ async def run_agent(input_data: RunAgentInput, request: Request, session_cookie:
                 yield encoder.encode(event)
 
     return StreamingResponse(event_generator(), media_type=encoder.get_content_type())
+
+
+@app.get("/conversation/{thread_id}/messages")
+async def conversation_messages(thread_id: str, session_cookie: str = Depends(require_session_cookie)):
+    """I messaggi di una conversazione salvata, per il widget che la riprende. Chi può leggerla lo controlla Django."""
+    snapshot = await agent.graph.aget_state({"configurable": {"thread_id": thread_id}})
+    return {"messages": shown_messages((snapshot.values or {}).get("messages", []))}
 
 
 @app.get("/health")

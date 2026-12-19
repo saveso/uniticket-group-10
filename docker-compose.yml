@@ -62,6 +62,9 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-alibaba}
       LLM_REASONING: ${LLM_REASONING:-}
       QDRANT_URL: http://qdrant:6333
+      # le conversazioni, salvate nel volume agent-data e cancellate dopo CONVERSATION_DAYS giorni senza uso
+      AGENT_DB_PATH: /data/conversations.sqlite
+      CONVERSATION_DAYS: ${CONVERSATION_DAYS:-30}
       JEV_BASE_URL: ${JEV_BASE_URL:-http://host.docker.internal:11434}
       JEV_MODEL: ${JEV_MODEL:-autotrust-jev:35b}
       JEV_MAX_CANDIDATES: ${JEV_MAX_CANDIDATES:-16}
@@ -79,6 +82,8 @@ services:
     build:
       context: .
       dockerfile: agent/Dockerfile
+    volumes:
+      - agent-data:/data
     expose:
       - "8001"
     healthcheck:
@@ -134,6 +139,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  agent-data:
   uniticket-data:
   qdrant-data:
   ollama-tunnel-ssh:
