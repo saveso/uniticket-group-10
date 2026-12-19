@@ -154,10 +154,13 @@ class ShowProgress(AgentMiddleware):
 
 
 # Quello che una risposta può dire di aver fatto, e il tool che lo fa davvero.
+# Fino a due avverbi tra l'ausiliare e il participio: "ho anche allegato", "ho già compilato", "I have also attached".
+_HO = r"\bho(?:\s+(?:anche|già|gia|inoltre|poi|pure|ora|appena|subito|infine|quindi|così|cosi)){0,2}\s+"
+_I_HAVE = r"\bI(?: have|'ve)?(?:\s+(?:also|already|now|just|then|finally)){0,2}\s+"
 CLAIMS = {
-    "set_field": re.compile(r"\bho (compilato|inserito|scritto|aggiunto|riempito|impostato|selezionato)\b"
-                            r"|\bI(?: have|'ve)? (filled|entered|added|set|selected)\b", re.IGNORECASE),
-    "attach_document": re.compile(r"\bho allegato\b|\bI(?: have|'ve)? attached\b", re.IGNORECASE),
+    "set_field": re.compile(_HO + r"(compilato|inserito|scritto|aggiunto|riempito|impostato|selezionato)\b"
+                            r"|" + _I_HAVE + r"(filled|entered|added|set|selected)\b", re.IGNORECASE),
+    "attach_document": re.compile(_HO + r"allegato\b|" + _I_HAVE + r"attached\b", re.IGNORECASE),
 }
 CLAIM_NOT_DONE = ("You wrote that you {done}, but in this turn you did not call {tools}: nothing has changed in the "
                   "form. Call {tools} now for what you wrote, then answer in a few words.")

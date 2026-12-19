@@ -28,9 +28,25 @@ CLAIM = AIMessage("Ho compilato il modulo con i dati del documento:\n- Nome: Mar
     ("Non ho compilato il corso, perché il documento non lo dice.", False),
     ("Il campo del corso non l'ho compilato.", False),
     ("Mi dici il tuo indirizzo e-mail?", False),
+    # con un avverbio in mezzo: "Ho anche allegato" era sfuggito, e l'allegato è arrivato un turno dopo
+    ("Ho inoltre inserito il cellulare.", True),
+    ("Ho già compilato nome ed email.", True),
+    ("I have also filled in your phone.", True),
 ])
 def test_what_counts_as_saying_it_filled_the_form(text, said):
     assert claims(text, CLAIMS["set_field"]) is said
+
+
+@pytest.mark.parametrize("text, said", [
+    ("Ho allegato il file al campo Autocertificazione.", True),
+    ("Ho anche allegato il file al campo \"Autocertificazione degli esami sostenuti\".", True),
+    ("I have also attached the document.", True),
+    ("Non l'ho allegato: puoi farlo dalla pagina.", False),
+    ("Ho un allegato da chiederti: il programma degli esami.", False),
+    ("Ho il documento allegato alla chat, ma non è quello giusto.", False),
+])
+def test_what_counts_as_saying_it_attached_the_document(text, said):
+    assert claims(text, CLAIMS["attach_document"]) is said
 
 
 def test_a_claim_without_set_field_in_the_turn_is_caught():
