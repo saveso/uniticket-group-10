@@ -3,7 +3,7 @@ import { AssistantRuntimeProvider, AuiConfig, Tools } from "@assistant-ui/react"
 import { useAgUiRuntime } from "@assistant-ui/react-ag-ui";
 import { HttpAgent } from "@ag-ui/client";
 
-import { createI18n, I18nContext } from "./i18n";
+import { createI18n, I18nContext, useI18n } from "./i18n";
 import { createDjangoFetch } from "./django/fetch";
 import {
   DocumentContext,
@@ -63,6 +63,7 @@ async function createThread(request: typeof fetch): Promise<string> {
 }
 
 function AssistantSession({ apiUrl = "/api/assistant", csrfToken = "", children }: AssistantProps) {
+  const t = useI18n();
   const request = useMemo(() => createDjangoFetch(csrfToken), [csrfToken]);
 
   const url = useMemo(() => new URL(apiUrl, window.location.href), [apiUrl]);
@@ -73,7 +74,7 @@ function AssistantSession({ apiUrl = "/api/assistant", csrfToken = "", children 
 
   const [threadId, setThreadId] = useState<string | null>(null);
 
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
 
   // Create the initial thread through Django.
   useEffect(() => {
@@ -84,9 +85,7 @@ function AssistantSession({ apiUrl = "/api/assistant", csrfToken = "", children 
         if (active) setThreadId(id);
       })
       .catch(() => {
-        if (active) {
-          setError("Unable to start assistant session");
-        }
+        if (active) setError(true);
       });
 
     return () => {
@@ -95,11 +94,11 @@ function AssistantSession({ apiUrl = "/api/assistant", csrfToken = "", children 
   }, [request]);
 
   if (error) {
-    return <div role="alert">{error}</div>;
+    return <div role="alert">{t("Non riesco ad avviare l'assistente. Ricarica la pagina.")}</div>;
   }
 
   if (!threadId) {
-    return <div>Loading assistant...</div>;
+    return <div>{t("Caricamento dell'assistente…")}</div>;
   }
 
   return (

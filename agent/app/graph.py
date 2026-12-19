@@ -98,20 +98,15 @@ async def synchronization_node(state: GraphState, runtime: Runtime[ConversationC
 
     previous_category_id = state.get("category_id")
 
-    # Initialize the current agent or activate the filler when opening a different form.
+    # Un modulo appena aperto lo compila il form filler; con lo stesso modulo resta l'agente attivo, che dopo un
+    # triage_handoff è il triage.
     current_agent = state.get("current_agent")
-
     if current_agent is None or category_id != previous_category_id:
         current_agent = "form_filler_agent"
 
-    # If we have switched to a new ticket clear form fields.
-    form_fields = {}
-
-    if previous_category_id is None or category_id == previous_category_id:
-        form_fields = state.get("form_fields") or {}
-    else:
-        # Switching tickets activates the form field.
-        current_agent = "form_filler_agent"
+    # Passando a un altro modulo, i valori del precedente non valgono più.
+    same_form = previous_category_id in (None, category_id)
+    form_fields = (state.get("form_fields") or {}) if same_form else {}
 
     values = initial_values | form_fields
     return {

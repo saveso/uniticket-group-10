@@ -38,5 +38,7 @@
   "Allega un documento da cui prendere i dati": "Attach a document to take the data from",
   "Leggo il documento…": "Reading the document…",
   "Togli il documento": "Remove the document",
-  "Scrivi cosa fare con il documento…": "Write what to do with the document…"
+  "Scrivi cosa fare con il documento…": "Write what to do with the document…",
+  "Caricamento dell'assistente…": "Loading the assistant…",
+  "Non riesco ad avviare l'assistente. Ricarica la pagina.": "I can't start the assistant. Reload the page."
 }

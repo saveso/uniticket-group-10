@@ -3,15 +3,9 @@ from typing import Any
 
 import httpx
 
-from .api import TicketCategory, FormSchema, FormValidationResult, Structure, UniTicketAPI
 from pydantic import TypeAdapter
 
-from .api import (
-    TicketCategory,
-    FormSchema,
-    Structure,
-    UniTicketAPI,
-)
+from .api import FormSchema, FormValidationResult, Structure, TicketCategory, UniTicketAPI
 
 
 class UniTicketClient(UniTicketAPI):
