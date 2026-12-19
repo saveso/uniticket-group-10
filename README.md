@@ -1,107 +1,176 @@
 # UniTicket assistant
 
-L'assistente virtuale di UniTicket che ti aiuta a trovare il ticket giusto senza bestemmiare troppo (si spera). Un giorno, forse, ti aiuterà anche a compilare i form.
+L'assistente virtuale di [uniTicket](https://github.com/UniversitaDellaCalabria/uniTicket): trova la richiesta
+giusta tra le tipologie dell'ateneo, compila il modulo insieme all'utente e può prendere i dati da un documento.
 
-## Overview
+> [!WARNING]
+> Questo progetto è stato in gran parte "vibecodato": la maggior parte del codice è stata scritta con un assistente di intelligenza artificiale. Prima di usarlo o di riprenderne dei pezzi, leggilo e provalo con attenzione.
+
+Questo repository è un fork di
+[Agile-Software-Development-2026-2027/uniticket-group-10](https://github.com/Agile-Software-Development-2026-2027/uniticket-group-10),
+il repository del team, e va avanti per conto suo: le modifiche vanno direttamente su `main`, senza pull request, e
+le regole di lavoro del team (revisioni, Jira, formato delle pull request) qui non valgono.
+
 <p align="center">
-  <img src="_images/flusso.png" alt="Overview" width="800">
+  <img src="_images/flusso.png" alt="Come passa una richiesta tra widget, uniTicket e agente" width="800">
 </p>
 
+## Cosa fa
 
-## Struttura e avvio locale
+- **Trova la richiesta giusta.** Cerca tra le tipologie di richiesta con una ricerca semantica, e Jev sceglie tra
+  quelle trovate. Quando la domanda non basta, l'assistente chiede.
+- **Compila il modulo.** Riempie i campi nella pagina mentre si parla, anche tutti in un solo messaggio, e controlla i
+  valori con le regole del modulo.
+- **Legge un documento.** Dal widget si può dare un PDF, una scansione (fino a 5 pagine) o una foto JPEG o PNG: le
+  scansioni e le foto le legge Tesseract. L'assistente prende i dati che servono e chiede di controllarli.
+- **Allega il documento.** Se il documento è il file che il modulo chiede, lo mette nel campo allegato. Se uniTicket
+  rimanda indietro il modulo con degli errori, i file tornano nei loro campi.
+- **Cerca sui siti dell'ateneo**, se è configurato Tavily.
+- **Controlla i messaggi** in entrata e in uscita con un guardrail (Jev).
 
-- `agent/`: microservizio dell'agente
-- `widget/`: sorgenti del widget, compilati negli static di UniTicket.
-- `uniticket/`: applicazione UniTicket, configurazione ed estensioni Django.
+## Struttura
 
-Clona la repo con tutti i suoi submodule:
+| Cartella | Cosa contiene |
+|---|---|
+| `agent/` | L'agente: FastAPI e LangGraph, esposto con AG-UI su `/conversation`. Si raggiunge solo dalla rete Docker interna, passando da uniTicket. |
+| `widget/` | Il widget della chat (React, assistant-ui), compilato negli static di uniTicket. |
+| `uniticket/` | uniTicket (il sottomodulo `uniticket/upstream`), la sua configurazione e le nostre estensioni Django: API per l'assistente, lettura dei documenti, indicizzazione delle tipologie. |
+| `scripts/` | `setup_unical_tunnel.py`, per usare l'Ollama dell'università. |
+
+I servizi di `docker-compose.yml`:
+
+| Servizio | Dove | A cosa serve |
+|---|---|---|
+| `uniticket` | http://localhost:8000 | uniTicket con il widget |
+| `agent` | solo nella rete interna, porta 8001 | l'agente |
+| `qdrant` | http://localhost:6333 | i vettori delle tipologie, per la ricerca |
+| `ollama-tunnel` | — | il tunnel SSH verso l'Ollama dell'università, solo con il profilo `unical` |
+
+## Avvio locale
+
+### Cosa serve
+
+- Docker con Compose v2, e Git.
+- [Ollama](https://ollama.com) sul computer, con il modello degli embedding. uniTicket lo usa per indicizzare le
+  tipologie e per cercarle:
+
+  ```bash
+  ollama pull snowflake-arctic-embed2
+  ```
+
+- Un modello per la chat: OpenRouter (vedi [Configurazione](#configurazione)), oppure Ollama sul computer o quello
+  dell'università.
+- Jev, il modello che sceglie la tipologia e fa da guardrail: su Ollama oppure su TypeSafe.
+
+### Avvio
+
+Clona la repo con i suoi sottomoduli e avvia tutto:
 
 ```bash
-git clone --recurse-submodules https://github.com/Agile-Software-Development-2026-2027/uniticket-group-10
+git clone --recurse-submodules https://github.com/saveso/uniticket-group-10
+cd uniticket-group-10
+docker compose up --build
 ```
 
-Se hai già clonato la repo, inizializza i submodule prima di avviare Docker:
+Se hai già clonato la repo senza `--recurse-submodules`, prima di avviare Docker inizializza i sottomoduli:
 
 ```bash
 git submodule update --init --recursive
 ```
 
-Il `docker-compose.yml` nella root compila il widget e avvia UniTicket e "agente":
-
-```bash
-docker compose up --build
-```
-
-La ricerca sui siti ufficiali dell'ateneo è opzionale: per abilitarla, imposta `TAVILY_API_KEY` nell'ambiente
-o nel file `.env` root. Senza chiave, o se la ricerca non risponde, l'assistente risponde lo stesso, senza
-consultare i siti.
-
-Per l'arresto:
+Il compose compila il widget e avvia uniTicket, l'agente e Qdrant. uniTicket risponde su http://localhost:8000.
+Per fermare tutto:
 
 ```bash
 docker compose down
 ```
 
-### Ollama dell'università (opzionale)
+## Configurazione
 
-Di default l'agente usa l'Ollama locale (`host.docker.internal:11434`). Per usare quello
-dell'università, con Docker acceso, lancia una volta:
+Le impostazioni vanno nel file `.env` nella root, che git ignora: è lì che stanno le chiavi.
+
+### Modello della chat su OpenRouter
+
+Con una chiave di [OpenRouter](https://openrouter.ai) nel `.env` l'agente usa OpenRouter al posto di Ollama:
+
+```bash
+LLM_API_KEY=sk-or-v1-...
+```
+
+Di default usa `qwen/qwen4-35b-a3b`, servito sempre da Alibaba, senza ripiegare su altri provider e solo tramite
+provider che non tengono i dati: così le risposte restano confrontabili. OpenRouter si paga a token. Senza
+`LLM_API_KEY` l'agente usa Ollama, come prima.
+
+### Ollama dell'università
+
+Di default l'agente usa l'Ollama del computer (`host.docker.internal:11434`). Per usare quello dell'università,
+con Docker acceso, lancia una volta:
 
 ```bash
 python scripts/setup_unical_tunnel.py
 ```
 
-Lo script chiede utente@IP e porta del server (te li passa il team), crea una chiave SSH per il tuo
-computer dentro il volume `ollama-tunnel-ssh` e la autorizza sul server: la password dell'account
-la chiede solo la prima volta e non la salva. Poi scrive il `.env` e controlla che Ollama risponda.
-Da lì basta `docker compose up --build`: il tunnel parte con il progetto e si riavvia da solo
-quando cade. Su Windows lancialo da PowerShell. Dopo `docker compose down -v` la chiave non c'è
-più: rilancia lo script, che sostituisce sul server la chiave vecchia del tuo computer.
+Lo script chiede utente@IP e porta del server (te li passa il team), crea una chiave SSH per il tuo computer nel
+volume `ollama-tunnel-ssh` e la autorizza sul server: la password dell'account la chiede solo la prima volta e non
+la salva. Poi scrive il `.env` e controlla che Ollama risponda. Da lì basta `docker compose up --build`: il tunnel
+parte con il progetto e si riavvia da solo quando cade. Su Windows lancialo da PowerShell. Dopo
+`docker compose down -v` la chiave non c'è più: rilancia lo script, che sostituisce sul server la chiave vecchia del
+tuo computer.
 
-## How we work
+### Tutte le variabili
 
-- `main` is protected: nobody can push to it, every change goes through a pull request.
-- Branches are short-lived (less than a day) and pull requests are small (less than 200 lines).
-- A pull request needs the approval of a teammate and a green CI, and must be up to date with
-  `main`. It is merged with a squash merge.
-- The backlog and the sprints are on the Jira board of the team, not in this repository.
-- The title of a pull request follows `SCRUM-12 Add the login form`: the key of the Jira issue
-  it implements, one space, a description that starts with a capitalized verb in the imperative,
-  no final period, at most 72 characters. With the squash merge it becomes the commit on `main`.
-- The body fills in the pull request template: `Jira issue:` with the same key as the title, and
-  the sections "What changed" and "How to check", none of them empty.
-- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/):
-  `feat: add the login form`, `fix(api): reject empty queries`, at most 72 characters. The types
-  are **build**, **chore**, **ci**, **docs**, **feat**, **fix**, **perf**, **refactor**,
-  **revert**, **style** and **test**. The Jira key goes in the branch name and in the pull request
-  title, not in each commit.
-- The git hook rejects commit messages in the wrong format. In a pull request they only get a
-  warning, since the squash merge leaves only the pull request title on `main`. Merge, revert and
-  fixup commits made by git are exempt, and so are the commits written before 1 November 2026.
-- If `main` is red, fixing it comes before anything else.
+| Variabile | Default | A cosa serve |
+|---|---|---|
+| `LLM_API_KEY` | vuota | Chiave di OpenRouter, o di un'altra API compatibile con OpenAI. Se c'è, la chat usa questa API e non Ollama. |
+| `LLM_MODEL` | `qwen/qwen4-35b-a3b` | Il modello della chat sull'API. |
+| `LLM_PROVIDER` | `alibaba` | Il provider fissato su OpenRouter. |
+| `LLM_BASE_URL` | OpenRouter | L'indirizzo di un'altra API compatibile con OpenAI. |
+| `LLM_REASONING` | quello del provider | Quanto ragiona il modello: `none`, `low`, `high`… |
+| `OLLAMA_BASE_URL` | `http://host.docker.internal:11434` | L'Ollama dell'agente, quando non c'è `LLM_API_KEY`. |
+| `OLLAMA_MODEL` | `qwen3.8:27b-mlx` | Il modello della chat su Ollama. |
+| `JEV_BASE_URL` | `http://host.docker.internal:11434` | Dove gira Jev: Ollama, oppure TypeSafe (`https://api.typesafe.ai`). |
+| `JEV_MODEL` | `autotrust-jev:35b` | Il modello di Jev (`jev-latest` su TypeSafe). |
+| `JEV_API_KEY` | vuota | La chiave di TypeSafe. |
+| `JEV_MAX_CANDIDATES` | `16` | Quante opzioni può avere una scelta di Jev, contando "nessuna" e "richiesta vaga": 16 per `autotrust-jev`. |
+| `JEV_TIMEOUT` | `60` | Secondi di attesa per la scelta di Jev. |
+| `GUARD_TIMEOUT` | `10` | Secondi di attesa per il guardrail. |
+| `INPUT_GUARD`, `OUTPUT_GUARD` | `block` | `block` ferma i messaggi che il guardrail non fa passare, `log` scrive solo il verdetto. |
+| `TAVILY_API_KEY` | vuota | La ricerca sui siti dell'ateneo. Senza chiave, o se la ricerca non risponde, l'assistente risponde lo stesso. |
 
-## Git hooks
+## Test
 
-The native Git hooks in `.githooks/` check commit message formatting and run the uniTicket Docker
-tests before every commit, including documentation-only commits. Git, Python 3, Docker Compose
-v2, and `make` must be available in `PATH`. Enable the hooks once per clone:
+```bash
+make test-django                   # i test di uniTicket, nel container (ricostruisce l'immagine)
+make test-agent                    # i test dell'agente: serve un ambiente Python con agent/requirements-dev.txt
+cd widget && npm ci && npm test    # build, controllo dei tipi e test del widget
+```
+
+## Documentazione
+
+- [L'agente](agent/README.md) e il suo [grafo](agent/docs/GRAPH_FLOW.md)
+- [uniTicket e le estensioni](uniticket/README.md)
+- [Lo schema dei moduli](uniticket/docs/FORM_SCHEMA.md)
+- [L'indicizzazione delle tipologie con Ollama e Qdrant](uniticket/docs/FLUSSO_TICKET_CATEGORY.md)
+
+## Hook di Git (facoltativi)
+
+Gli hook in `.githooks/` sono spenti finché non li attivi. Prima di ogni commit lanciano i test Docker di uniTicket,
+anche quando cambia solo la documentazione, e controllano che il messaggio segua
+[Conventional Commits](https://www.conventionalcommits.org/) (`feat: …`, `fix(api): …`, al massimo 72 caratteri).
+Servono Git, Python 3, Docker Compose v2 e `make` nel `PATH`. Per attivarli, una volta per ogni clone:
 
 ```bash
 git config core.hooksPath .githooks
 ```
 
-Git tracks the hook files as executable. If Git reports that a hook is not executable on Linux or
-macOS, restore the permission with:
+Git salva gli hook come eseguibili. Se su Linux o macOS Git dice che un hook non è eseguibile, rimetti il permesso:
 
 ```bash
 chmod +x .githooks/commit-msg .githooks/pre-commit
 ```
 
-
 ## CI
 
-- `.github/workflows/ci.yml` runs on every pull request, builds the uniTicket Docker image, and
-  runs its tests in the required `test` job.
-- `.github/workflows/pr-format.yml` checks that the title of every pull request follows the
-  format above and that the body fills in the pull request template. It also warns about the
-  commit messages of the pull request that do not follow the format, without failing.
+I workflow in `.github/workflows` vengono dal repository del team: `ci.yml` costruisce l'immagine di uniTicket e ne
+lancia i test a ogni push su `main`, `pr-format.yml` controlla il formato delle pull request. In questo fork GitHub
+Actions non è attivo e i workflow non sono mai partiti: i test si lanciano in locale (vedi [Test](#test)).
