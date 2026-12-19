@@ -48,11 +48,6 @@ def guard_mode(mode: str, variable: str = "OUTPUT_GUARD", label: str = "Guardrai
     return mode
 
 
-def should_block(mode: str, variable: str = "OUTPUT_GUARD", label: str = "Guardrail output") -> bool:
-    """Se la modalità ferma quello che non passa (`block`)."""
-    return guard_mode(mode, variable, label) == "block"
-
-
 def judge(model: GuardModel, text: str, block_from: float = BLOCK_FROM, label: str = "Guardrail") -> Verdict:
     """Ferma il messaggio se la stima di almeno un caso raggiunge la soglia.
 

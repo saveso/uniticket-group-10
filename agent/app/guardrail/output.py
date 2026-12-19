@@ -23,7 +23,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 
 from ..client.context import UserContext
 from .node import UNAVAILABLE, new_user_text
-from .rules import GuardModel, Verdict, guard_mode, judge, should_block  # noqa: F401 (si importano anche da qui)
+from .rules import GuardModel, Verdict, guard_mode, judge  # noqa: F401 (guard_mode si importa anche da qui)
 
 logger = logging.getLogger(__name__)
 

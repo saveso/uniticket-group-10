@@ -1,4 +1,4 @@
-.PHONY: install test-django test-agent test-acceptance test-all clean
+.PHONY: test-django test-agent clean
 
 default: test-django
 

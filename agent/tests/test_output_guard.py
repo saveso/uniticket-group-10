@@ -19,7 +19,7 @@ from app.client.api import UniTicketAPI
 from app.client.context import ConversationContext, UserContext
 from app.guardrail.node import UNAVAILABLE
 from app.guardrail import output
-from app.guardrail.output import ANSWER_REFUSAL, OutputGuard, exchange, own_data, should_block, shown
+from app.guardrail.output import ANSWER_REFUSAL, OutputGuard, exchange, guard_mode, own_data, shown
 from app.tools import shared
 from helpers import FixedScores
 
@@ -250,7 +250,7 @@ def test_off_mode_never_calls_the_judge(monkeypatch):
 
 def test_a_wrong_mode_stops_the_start():
     with pytest.raises(ValueError, match="block, log o off"):
-        should_block("blocca")
+        guard_mode("blocca")
 
 
 def test_a_search_is_not_judged_and_its_details_stay_on_the_server(monkeypatch):

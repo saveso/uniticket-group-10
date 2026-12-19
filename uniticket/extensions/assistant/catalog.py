@@ -10,7 +10,7 @@ from rest_framework import serializers
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import IsAuthenticated
-from uni_ticket.models import Ticket, TicketCategory
+from uni_ticket.models import TicketCategory
 from django.db.models import Q, QuerySet
 
 

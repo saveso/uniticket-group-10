@@ -55,7 +55,7 @@ vector = provider.embed(text)
 
 Creare il provider non contatta Ollama. La richiesta parte con `embed()`, che chiama `_finalEmbed()` e restituisce il primo vettore della risposta. Il vettore e i metadata vengono poi passati a `IndexRepository.upsert()`; DELETE chiama `IndexRepository.delete()`.
 
-`CategoryOperation` è un `StrEnum`: i receiver passano `CategoryOperation.CREATE`, `.UPDATE` o `.DELETE`; nei log restano i valori testuali. `IndexNotifier` descrive la chiamata con operazione e ID. `embed_query()` riguarda la ricerca e resta fuori da questo flusso.
+`CategoryOperation` è un `StrEnum`: i receiver passano `CategoryOperation.CREATE`, `.UPDATE` o `.DELETE`; nei log restano i valori testuali. `embed_query()` riguarda la ricerca e resta fuori da questo flusso.
 
 ## 4. Testo inviato e risultato
 

@@ -65,14 +65,6 @@ def extract_initial_values(schema: dict) -> dict[str, Any]:
     }
 
 
-def without_none(values: dict) -> dict:
-    """Remove None while preserving False, 0 and empty strings."""
-    return {
-        key: value
-        for key, value in values.items()
-        if value is not None
-    }
-
 async def synchronization_node(state: GraphState, runtime: Runtime[ConversationContext]):
     category_id = runtime.context.category_id
 

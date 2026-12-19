@@ -58,12 +58,3 @@ class IndexRepository(Protocol):
     ) -> list[int]:
         """Restituisce gli ID dei punti più vicini, in ordine di similarità."""
         ...
-
-
-class IndexNotifier(Protocol):
-    """Descrive la chiamata all’orchestratore con operazione e ID della categoria."""
-
-    # Richiede due argomenti: CREATE/UPDATE/DELETE e ID della categoria.
-    def __call__(self, operation: CategoryOperation, category_id: int) -> None:
-        """Riceve operazione e ID dopo il commit della transazione Django."""
-        ...
