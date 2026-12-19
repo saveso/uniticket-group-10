@@ -19,7 +19,8 @@ class AgUiProxyTests(ProxyTestCase):
             "forwardedProps": {},
             "category_id": 12,
             "form_fields": {"subject": "Test"},
-            "user": {},
+            # il browser non decide chi è l'utente: Django mette quello della sessione
+            "user": {"first_name": "Finto", "identifier": 1, "is_employee": True},
         })
 
         response = self.post()
@@ -29,7 +30,10 @@ class AgUiProxyTests(ProxyTestCase):
         request = self.requests[0]
         self.assertEqual(request.method, "POST")
         self.assertEqual(str(request.url), settings.ASSISTANT_AGENT_URL)
-        self.assertEqual(json.loads(request.content), self.payload)
+        self.assertEqual(json.loads(request.content), self.payload | {"user": {
+            "first_name": "", "last_name": "", "email": "", "taxpayer_data": None,
+            "identifier": None, "is_employee": False,
+        }})
         self.assertEqual(request.headers["Accept"], "text/event-stream")
 
     def test_network_failure_returns_json_even_when_accepting_sse(self):

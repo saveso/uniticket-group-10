@@ -35,8 +35,33 @@ class UserContextTest(SimpleTestCase):
         user.employee_id = None
         user.user_id = None
 
-        with self.assertRaises(Exception):
-            _get_identifier(user)
+        self.assertEqual(_get_identifier(user), (None, False))
+
+    @patch("extensions.assistant.context.USER_ATTRIBUTE_NAME", "user_id")
+    @patch("extensions.assistant.context.EMPLOYEE_ATTRIBUTE_NAME", "employee_id")
+    def test_identifier_that_is_not_a_number_is_skipped(self):
+        user = Mock()
+        user.employee_id = "EXT-12"
+        user.user_id = "67890"
+
+        self.assertEqual(_get_identifier(user), (67890, False))
+
+    @patch("extensions.assistant.context.USER_ATTRIBUTE_NAME", "user_id")
+    @patch("extensions.assistant.context.EMPLOYEE_ATTRIBUTE_NAME", "employee_id")
+    def test_user_without_identifier_keeps_the_other_data(self):
+        # come l'account locale "utente": niente matricola e niente codice fiscale, ma nome ed email ci sono
+        request = SimpleNamespace(user=SimpleNamespace(
+            first_name="mario", last_name="rossi", email="mario.rossi@example.com",
+            taxpayer_id=None, employee_id=None, user_id=None,
+        ))
+        self.assertEqual(get_user_context(request), {
+            "first_name": "mario",
+            "last_name": "rossi",
+            "email": "mario.rossi@example.com",
+            "taxpayer_data": None,
+            "identifier": None,
+            "is_employee": False,
+        })
 
     def test_get_user_context_without_authenticated_user(self):
         request = Mock()

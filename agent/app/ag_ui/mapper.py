@@ -5,6 +5,13 @@ from typing import Any
 from ..client.context import TaxpayerData, UserContext
 
 
+def _to_identifier(raw: Any) -> int | None:
+    """La matricola, oppure None se Django non l'ha mandata: 0 sembrerebbe una matricola vera."""
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
+        return None
+    return raw
+
+
 def _to_category_id(raw: Any) -> int | None:
     if raw in (None, "") or isinstance(raw, bool):
         return None
@@ -30,7 +37,7 @@ def map_conversation_context(request_data: dict[str, Any]) -> dict[str, Any]:
             last_name=user_ctx_data.get("last_name") or "",
             email=user_ctx_data.get("email") or "",
             taxpayer_data=taxpayer_data,
-            identifier=user_ctx_data.get("identifier") or 0,
+            identifier=_to_identifier(user_ctx_data.get("identifier")),
             is_employee=bool(user_ctx_data.get("is_employee", False)),
         ),
         "category_id": category_id,
