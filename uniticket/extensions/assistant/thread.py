@@ -68,17 +68,36 @@ class CurrentThreadView(APIView):
         return Response({"thread_id": str(thread.id)})
 
 
+def shown_part(part) -> dict | None:
+    """Un pezzo di un turno dell'assistente, se è ben fatto: un testo, oppure la card di un tool con il suo risultato."""
+    if not isinstance(part, dict):
+        return None
+    if part.get("type") == "text" and isinstance(part.get("text"), str):
+        return {"type": "text", "text": part["text"]}
+    if part.get("type") == "tool" and all(isinstance(part.get(key), str) for key in ("id", "name", "result")):
+        return {"type": "tool", "id": part["id"], "name": part["name"], "result": part["result"]}
+    return None
+
+
 def shown_messages(data) -> list[dict]:
-    """I messaggi come li manda l'agente, solo quelli ben fatti: id, chi li ha scritti e testo."""
+    """I messaggi come li manda l'agente, solo quelli ben fatti.
+
+    Dell'utente l'id e il testo; di un turno dell'assistente l'id e i suoi pezzi, testi e card dei tool.
+    """
     messages = data.get("messages") if isinstance(data, dict) else None
     if not isinstance(messages, list):
         raise ValueError("risposta dell'agente senza messaggi")
-    return [
-        {"id": item["id"], "role": item["role"], "text": item["text"]}
-        for item in messages
-        if isinstance(item, dict) and isinstance(item.get("id"), str) and item.get("role") in ROLES
-        and isinstance(item.get("text"), str)
-    ]
+    shown = []
+    for item in messages:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or item.get("role") not in ROLES:
+            continue
+        if item["role"] == "user" and isinstance(item.get("text"), str):
+            shown.append({"id": item["id"], "role": "user", "text": item["text"]})
+        elif item["role"] == "assistant" and isinstance(item.get("parts"), list):
+            parts = [part for part in map(shown_part, item["parts"]) if part]
+            if parts:
+                shown.append({"id": item["id"], "role": "assistant", "parts": parts})
+    return shown
 
 
 class ThreadMessagesView(APIView):

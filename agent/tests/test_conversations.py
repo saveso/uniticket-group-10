@@ -9,19 +9,45 @@ from app import main
 from app.conversations import DAY, open_store, retention_days, shown_messages
 
 
-def test_only_what_the_user_saw_is_read_again():
+def call(name, call_id, **args):
+    return {"name": name, "args": args, "id": call_id}
+
+
+def test_only_what_the_user_saw_is_read_again_with_the_cards_of_each_turn():
+    tickets = '{"tickets": [{"category_id": 3, "title": "Certificato", "structure_name": "DiSU", "url": "/t/3/"}]}'
     messages = [
         SystemMessage(content="#Form schema#", id="s1"),
         HumanMessage(content="Vorrei il certificato", id="u1"),
-        AIMessage(content="", id="a0", tool_calls=[{"name": "set_field", "args": {}, "id": "c1"}]),
-        ToolMessage(content='{"ok": true}', tool_call_id="c1", id="t1"),
-        AIMessage(content="Ho compilato il nome.", id="a1"),
-        HumanMessage(content="   ", id="u2"),
+        AIMessage(content="", id="a0", tool_calls=[call("find_ticket_categories", "c0", query="certificato")]),
+        ToolMessage(content='{"action": "PROPOSE", "categories": ["dati interni"]}', tool_call_id="c0", id="t0"),
+        AIMessage(content="", id="a1", tool_calls=[call("suggest_tickets", "c1", ticket_ids=[3])]),
+        ToolMessage(content=tickets, tool_call_id="c1", id="t1"),
+        AIMessage(content="Ecco il modulo.", id="a2"),
+        HumanMessage(content="compila", id="u2"),
+        AIMessage(content="", id="a3", tool_calls=[call("set_field", "c2", field_id="nome", value="Mario"),
+                                                    call("set_field", "c3", field_id="x", value="y")]),
+        ToolMessage(content='{"ok": true, "field_id": "nome", "value": "Mario"}', tool_call_id="c2", id="t2"),
+        ToolMessage(content='{"ok": false, "error": "campo sconosciuto"}', tool_call_id="c3", id="t3"),
+        AIMessage(content="Ho compilato il nome.", id="a4"),
+        HumanMessage(content="   ", id="u3"),
     ]
 
     assert shown_messages(messages) == [
         {"id": "u1", "role": "user", "text": "Vorrei il certificato"},
-        {"id": "a1", "role": "assistant", "text": "Ho compilato il nome."},
+        # un turno solo, come nel widget: la ricerca (di cui il widget vede solo che è finita), le card e il testo
+        {"id": "a0", "role": "assistant", "parts": [
+            {"type": "tool", "id": "c0", "name": "find_ticket_categories", "result": "true"},
+            {"type": "tool", "id": "c1", "name": "suggest_tickets", "result": tickets},
+            {"type": "text", "text": "Ecco il modulo."},
+        ]},
+        {"id": "u2", "role": "user", "text": "compila"},
+        {"id": "a3", "role": "assistant", "parts": [
+            {"type": "tool", "id": "c2", "name": "set_field",
+             "result": '{"ok": true, "field_id": "nome", "value": "Mario"}'},
+            # un campo non scritto: il widget sa solo questo, come dal vivo
+            {"type": "tool", "id": "c3", "name": "set_field", "result": '{"ok": false}'},
+            {"type": "text", "text": "Ho compilato il nome."},
+        ]},
     ]
 
 
@@ -59,7 +85,8 @@ def test_conversations_not_used_for_the_retention_days_are_deleted(tmp_path, on_
             kept = {}
             for thread_id in ("vecchia", "recente"):
                 snapshot = await graph.aget_state({"configurable": {"thread_id": thread_id}})
-                kept[thread_id] = shown_messages((snapshot.values or {}).get("messages", []))
+                kept[thread_id] = [message.get("text") or message["parts"][0]["text"]
+                                   for message in shown_messages((snapshot.values or {}).get("messages", []))]
             again = await store.forget_older_than(30, now=31 * DAY)
             return forgotten, kept, again
 
@@ -67,7 +94,7 @@ def test_conversations_not_used_for_the_retention_days_are_deleted(tmp_path, on_
 
     assert forgotten == ["vecchia"]
     assert kept["vecchia"] == []
-    assert [message["text"] for message in kept["recente"]] == ["ciao", "ok"]
+    assert kept["recente"] == ["ciao", "ok"]
     assert again == []
 
 
@@ -101,5 +128,7 @@ def test_the_messages_of_a_saved_conversation_are_read_again(monkeypatch):
 
     response = TestClient(main.app).get("/conversation/t1/messages", headers={"Cookie": "sessionid=x"})
 
-    assert response.json() == {"messages": [{"id": "u1", "role": "user", "text": "ciao"},
-                                            {"id": "a1", "role": "assistant", "text": "Ciao Mario!"}]}
+    assert response.json() == {"messages": [
+        {"id": "u1", "role": "user", "text": "ciao"},
+        {"id": "a1", "role": "assistant", "parts": [{"type": "text", "text": "Ciao Mario!"}]},
+    ]}

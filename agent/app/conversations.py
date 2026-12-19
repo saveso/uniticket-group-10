@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
 logger = logging.getLogger(__name__)
@@ -97,18 +97,34 @@ async def open_store(path: str = "") -> AsyncIterator[ConversationStore]:
         yield store
 
 
-def shown_messages(messages: list[AnyMessage]) -> list[dict[str, str]]:
-    """I messaggi che l'utente ha visto in chat, con il loro id: i suoi e le risposte scritte dell'assistente.
+def shown_messages(messages: list[AnyMessage]) -> list[dict[str, Any]]:
+    """Quello che l'utente ha visto in chat, con gli id salvati: i suoi messaggi e i turni dell'assistente.
 
-    Restano fuori le istruzioni di sistema, i risultati dei tool e le chiamate senza testo. L'id è quello salvato:
-    il widget lo rimanda con il messaggio dopo, e così l'agente riconosce i messaggi che ha già.
+    Un turno dell'assistente è tutto quello che arriva tra due messaggi dell'utente, come lo mostra il widget: i testi e
+    le card dei tool, nell'ordine in cui sono comparsi. I risultati dei tool passano dallo stesso filtro della
+    conversazione dal vivo (`browser_result`): il widget rivede solo quello che aveva già ricevuto. Restano fuori le
+    istruzioni di sistema e gli argomenti delle chiamate. L'id è quello salvato: il widget lo rimanda con il messaggio
+    dopo, e così l'agente riconosce i messaggi che ha già.
     """
-    shown = []
+    from .ag_ui.agent import browser_result
+
+    results = {message.tool_call_id: message.text for message in messages if isinstance(message, ToolMessage)}
+    shown: list[dict[str, Any]] = []
+    turn: dict[str, Any] | None = None
     for message in messages:
-        if not message.id or not message.text.strip():
-            continue
         if isinstance(message, HumanMessage):
-            shown.append({"id": message.id, "role": "user", "text": message.text})
+            turn = None
+            if message.id and message.text.strip():
+                shown.append({"id": message.id, "role": "user", "text": message.text})
         elif isinstance(message, AIMessage):
-            shown.append({"id": message.id, "role": "assistant", "text": message.text})
+            parts = [{"type": "text", "text": message.text}] if message.text.strip() else []
+            parts += [{"type": "tool", "id": call["id"], "name": call["name"],
+                       "result": browser_result(call["name"], results.get(call["id"], ""))}
+                      for call in message.tool_calls if call.get("id") and call["id"] in results]
+            if not parts or not message.id:
+                continue
+            if turn is None:
+                turn = {"id": message.id, "role": "assistant", "parts": []}
+                shown.append(turn)
+            turn["parts"] += parts
     return shown

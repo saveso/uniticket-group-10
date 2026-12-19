@@ -81,9 +81,15 @@ class ConversationTests(TestCase):
 
     def test_the_messages_are_read_from_the_agent_and_only_well_formed_ones_pass(self):
         thread = self.thread()
+        card = {"type": "tool", "id": "c1", "name": "suggest_tickets", "result": '{"tickets": []}'}
         self.agent_answer = httpx.Response(200, json={"messages": [
             {"id": "u1", "role": "user", "text": "Vorrei il certificato"},
-            {"id": "a1", "role": "assistant", "text": "Ciao Mario!"},
+            {"id": "a1", "role": "assistant", "parts": [
+                card, {"type": "text", "text": "Ciao Mario!"},
+                {"type": "tool", "id": "c2", "name": "set_field", "result": {"non": "una stringa"}},
+                {"type": "immagine", "url": "x"},
+            ]},
+            {"id": "a2", "role": "assistant", "parts": [{"type": "altro"}]},
             {"id": "s1", "role": "system", "text": "istruzioni"},
             {"role": "user", "text": "senza id"},
         ]})
@@ -93,7 +99,7 @@ class ConversationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, {"messages": [
             {"id": "u1", "role": "user", "text": "Vorrei il certificato"},
-            {"id": "a1", "role": "assistant", "text": "Ciao Mario!"},
+            {"id": "a1", "role": "assistant", "parts": [card, {"type": "text", "text": "Ciao Mario!"}]},
         ]})
         self.assertEqual(str(self.requests[0].url), f"{AGENT_URL}/{thread.id}/messages")
 

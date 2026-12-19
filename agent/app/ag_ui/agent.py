@@ -62,6 +62,15 @@ def applied(result: str) -> bool:
     except (ValueError, AttributeError):
         return False
     
+def browser_result(name: str | None, content: str) -> str:
+    """Il risultato di un tool come lo vede il widget: le card e i valori da scrivere, degli altri solo che hanno finito."""
+    if name not in SHOWN_RESULTS:
+        return HIDDEN_RESULT
+    if name in ("set_field", "attach_document") and not applied(content):
+        return NOT_APPLIED
+    return content
+
+
 def for_browser(event, tool_names: dict[str, str]):
     """togliamo dall'evento quello che al widget non serve, perché dal browser si può leggere tutto.
 
@@ -73,11 +82,9 @@ def for_browser(event, tool_names: dict[str, str]):
     elif event.type == EventType.STATE_SNAPSHOT:
         return event.model_copy(update={"snapshot": only_form_fields(event.snapshot)})
     elif event.type == EventType.TOOL_CALL_RESULT:
-        name = tool_names.get(event.tool_call_id)
-        if name not in SHOWN_RESULTS:
-            return event.model_copy(update={"content": HIDDEN_RESULT})
-        if name in ("set_field", "attach_document") and not applied(event.content):
-            return event.model_copy(update={"content": NOT_APPLIED})
+        content = browser_result(tool_names.get(event.tool_call_id), event.content)
+        if content != event.content:
+            return event.model_copy(update={"content": content})
     elif event.type == EventType.RUN_FINISHED:
         # qui l'adapter mette il nome del modello e i token usati
         return event.model_copy(update={"usage": None})

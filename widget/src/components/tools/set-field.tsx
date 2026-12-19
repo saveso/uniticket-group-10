@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ToolCallMessagePartComponent } from "@assistant-ui/react";
 import { z } from "zod";
+import { isRestored } from "../../django/thread";
 import { ToolFallback } from "./tool-fallback";
 
 const setFieldResultSchema = z.object({
@@ -179,7 +180,8 @@ export const SetFieldTool: ToolCallMessagePartComponent = (props) => {
   const refused = props.result !== undefined && parsed === null;
 
   useEffect(() => {
-    if (!parsed) return;
+    // ripresa da una conversazione salvata: la card si mostra, la pagina non si tocca
+    if (!parsed || isRestored(props.result)) return;
     const key = `${props.toolCallId}:${JSON.stringify(parsed)}`;
     if (appliedKeyRef.current === key) return;
     appliedKeyRef.current = key;

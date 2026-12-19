@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ToolCallMessagePartComponent } from "@assistant-ui/react";
 import { z } from "zod";
 import { useDocumentContext } from "../../django/document";
+import { isRestored } from "../../django/thread";
 import { ToolFallback } from "./tool-fallback";
 
 // uniTicket non accetta allegati con un nome più lungo (ATTACH_NAME_MAX_LEN nelle impostazioni).
@@ -71,7 +72,8 @@ export const AttachDocumentTool: ToolCallMessagePartComponent = (props) => {
   const refused = props.result !== undefined && parsed === null;
 
   useEffect(() => {
-    if (!parsed) return;
+    // ripresa da una conversazione salvata: la card si mostra, la pagina non si tocca
+    if (!parsed || isRestored(props.result)) return;
     const key = `${props.toolCallId}:${parsed.field_id}`;
     if (appliedKeyRef.current === key) return;
     appliedKeyRef.current = key;
