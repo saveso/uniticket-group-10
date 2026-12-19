@@ -859,3 +859,104 @@
   border-left: 2px solid var(--assistant-line);
   color: var(--assistant-muted);
 }
+
+/* Impostazioni della chat: la memoria dell'assistente */
+.assistant-settings {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.assistant-settings h3,
+.assistant-settings h4 {
+  margin: 0;
+  color: var(--assistant-ink);
+}
+.assistant-settings h3 {
+  font-size: 1.05rem;
+}
+.assistant-settings h4 {
+  font-size: 0.95rem;
+  margin-top: 0.5rem;
+}
+.assistant-settings-back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--assistant-color);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.assistant-settings-back svg {
+  width: 1rem;
+  height: 1rem;
+}
+.assistant-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.assistant-switch input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--assistant-color);
+}
+.assistant-settings-hint {
+  margin: 0;
+  color: var(--assistant-muted);
+  font-size: 0.875rem;
+}
+.assistant-memory-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.assistant-memory-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--assistant-line);
+  border-radius: 0.5rem;
+  background: var(--assistant-surface);
+  overflow-wrap: anywhere;
+}
+.assistant-memory-list strong {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--assistant-muted);
+}
+.assistant-memory-list button,
+.assistant-memory-forget-all {
+  flex-shrink: 0;
+  border: 1px solid var(--assistant-line);
+  border-radius: 0.4rem;
+  background: #fff;
+  color: var(--assistant-color);
+  padding: 0.3rem 0.6rem;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.assistant-memory-forget-all {
+  align-self: flex-start;
+}
+.assistant-memory-list button:disabled,
+.assistant-memory-forget-all:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

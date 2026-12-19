@@ -5,6 +5,7 @@ import { HttpAgent } from "@ag-ui/client";
 
 import { createI18n, I18nContext, useI18n } from "./i18n";
 import { createDjangoFetch } from "./django/fetch";
+import { MemoryContext, memoryApi } from "./django/memory";
 import { createThread, startThread, threadHistory } from "./django/thread";
 import {
   DocumentContext,
@@ -198,6 +199,7 @@ function ActiveAssistantSession({
   );
 
   const suggestions = useFollowUpSuggestions(agent);
+  const memory = useMemo(() => memoryApi(request), [request]);
   // i messaggi della conversazione ripresa: senza, dopo aver ricaricato la pagina la chat sembrerebbe vuota
   const history = useMemo(() => threadHistory(request, threadId), [request, threadId]);
 
@@ -229,8 +231,10 @@ function ActiveAssistantSession({
       })}
     >
       <DocumentContext.Provider value={documentState}>
-        {children}
-        <Widget />
+        <MemoryContext.Provider value={memory}>
+          {children}
+          <Widget />
+        </MemoryContext.Provider>
       </DocumentContext.Provider>
     </AssistantRuntimeProvider>
   );

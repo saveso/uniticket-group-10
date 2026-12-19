@@ -1,13 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ThreadListPrimitive, useAui } from "@assistant-ui/react";
-import { MessageCircle, SquarePen, X } from "lucide-react";
+import { MessageCircle, Settings, SquarePen, X } from "lucide-react";
 import { usePanelResize } from "../hooks/use-panel-resize";
 import { useI18n } from "../i18n";
 import { ChatThread } from "./chat-thread";
+import { MemorySettings } from "./memory-settings";
 
 /** Mostra launcher e pannello ridimensionabile, gestendo apertura, focus e nuova chat. */
 export function Widget() {
   const [open, setOpen] = useState(false);
+  const [settings, setSettings] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
   const panelId = useId();
@@ -52,6 +54,16 @@ export function Widget() {
         <header className="assistant-header">
           <h2 id={titleId}>{t("Assistente UniTicket")}</h2>
           <div className="assistant-header-actions">
+            <button
+              type="button"
+              className="assistant-header-button"
+              aria-label={t("Impostazioni")}
+              title={t("Impostazioni")}
+              aria-pressed={settings}
+              onClick={() => setSettings((shown) => !shown)}
+            >
+              <Settings aria-hidden="true" />
+            </button>
             <ThreadListPrimitive.New
               className="assistant-header-button"
               aria-label={t("Nuova chat")}
@@ -73,7 +85,7 @@ export function Widget() {
             </button>
           </div>
         </header>
-        <ChatThread />
+        {settings ? <MemorySettings onClose={() => setSettings(false)} /> : <ChatThread />}
       </section>
       <button
         ref={launcher}
