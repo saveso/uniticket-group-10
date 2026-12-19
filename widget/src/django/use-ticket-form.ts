@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { useI18n } from "../i18n";
 import { dropLoadedScripts, registerTicketSwap, releaseModalLock } from "./htmx";
 import { rememberFiles, restoreFiles, type SentFiles } from "./keep-files";
+import { datePickerOptions, loadMissingAssets, setUpDatePickers } from "./page-assets";
 
 export const FIELD_UPDATE_EVENT = "FIELD_UPDATE_EVENT";
 
@@ -180,10 +181,25 @@ export function useTicketForm() {
       if ((event as CustomEvent<Detail>).detail?.successful === false) sent = null;
     };
 
+    // la pagina appena arrivata con HTMX, e se l'ha aperta l'assistente (solo il contenuto) o la navigazione
+    let arrived: { html: string; content: boolean } | null = null;
+
     const arriving = (event: Event) => {
       const detail = (event as CustomEvent<Detail>).detail;
-      if (detail && typeof detail.serverResponse === "string")
-        detail.serverResponse = dropLoadedScripts(detail.serverResponse);
+      if (!detail || typeof detail.serverResponse !== "string") return;
+      const html = dropLoadedScripts(detail.serverResponse);
+      detail.serverResponse = html;
+      arrived = {
+        html,
+        content: detail.target?.id === "assistant-page-content",
+      };
+    };
+
+    // gli script e gli stili dei campi del modulo, poi il calendario dei campi data e ora
+    const setUpFields = async (page: HTMLElement, html: string, content: boolean) => {
+      if (content) await loadMissingAssets(html);
+      if (!disposed)
+        await setUpDatePickers(page, datePickerOptions(html, document.documentElement.lang || "it"));
     };
 
     const settled = () => {
@@ -192,6 +208,8 @@ export function useTicketForm() {
       const page = document.getElementById("assistant-page-content");
       if (sent && page) restoreFiles(sent, page, pageUrl());
       sent = null;
+      if (arrived && page) void setUpFields(page, arrived.html, arrived.content);
+      arrived = null;
     };
 
     const events: Record<string, EventListener> = {
