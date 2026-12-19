@@ -25,8 +25,9 @@ le regole di lavoro del team (revisioni, Jira, formato delle pull request) qui n
   scansioni e le foto le legge Tesseract. L'assistente prende i dati che servono e chiede di controllarli.
 - **Allega il documento.** Se il documento è il file che il modulo chiede, lo mette nel campo allegato. Se uniTicket
   rimanda indietro il modulo con degli errori, i file tornano nei loro campi.
-- **Ricorda i dati dell'utente**, se l'utente lo chiede: cellulare, corso, dipartimento, indirizzo e carriera
-  precedente, per compilare più in fretta i moduli dopo. È spenta finché l'utente non dice di sì; dalle impostazioni
+- **Ricorda i dati dell'utente**, se l'utente lo chiede: cellulare, email personale, indirizzo, corso, dipartimento,
+  carriera precedente, matricola, codice fiscale, data e luogo di nascita, struttura e qualifica, per compilare più in
+  fretta i moduli dopo. È spenta finché l'utente non dice di sì; dalle impostazioni
   della chat (⚙) si vedono i dati ricordati, si cancellano uno per uno o tutti, e la si spegne.
 - **Cerca sui siti dell'ateneo**, se è configurato Tavily.
 - **Controlla i messaggi** in entrata e in uscita con un guardrail (Jev).

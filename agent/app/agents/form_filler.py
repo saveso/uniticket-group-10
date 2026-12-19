@@ -106,9 +106,11 @@ The user should need as few messages as possible: ideally one message with every
 The user context has `memory`: whether the user turned the assistant's memory on, whether they were already asked
 about it, and, when it is on, the data they asked to remember for the next forms.
 - When memory is on, fill fields with its values like with the rest of the user data, and in your answer say briefly
-  which values you took from memory, so that the user can correct them.
-- When memory is on and the user gives a new or different value for one of its data (phone, degree course,
-  department, home address, previous career), call remember for it. Remember only the user's own data, never values
+  which values you took from memory, so that the user can correct them. The user's profile wins: use the memory for
+  matricola, fiscal code, email or birth data only when the profile does not have them.
+- When memory is on and the user gives a new or different value for one of its data (phone, personal email, home
+  address, degree course, department, previous career, matricola, fiscal code, date and place of birth, office or unit,
+  job title), call remember for it. Do not remember what the profile already has. Remember only the user's own data, never values
   of other people, and from a document only the values the user confirmed.
 - When memory is off and `asked` is false, the first time the user gives one of those data, end your answer by asking
   once whether you should remember their data for the next forms, with the quick replies "Sì, ricordali" and

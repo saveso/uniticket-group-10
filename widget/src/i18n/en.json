@@ -47,7 +47,7 @@
   "Torna alla chat": "Back to the chat",
   "Memoria": "Memory",
   "Ricorda i miei dati per i prossimi moduli": "Remember my data for the next forms",
-  "Cellulare, corso di studio, dipartimento, indirizzo e carriera precedente: li uso per compilare i moduli e ti dico quando lo faccio. Se spegni la memoria, dimentico tutto.": "Phone, degree course, department, address and previous career: I use them to fill in forms and tell you when I do. If you turn memory off, I forget everything.",
+  "Cellulare, email personale, indirizzo, corso di studio e gli altri dati che i moduli chiedono spesso: li uso per compilare i moduli e ti dico quando lo faccio. Se spegni la memoria, dimentico tutto.": "Phone, personal email, address, degree course and the other data forms often ask for: I use them to fill in forms and tell you when I do. If you turn memory off, I forget everything.",
   "Cosa ricordo di te": "What I remember about you",
   "Dimentica": "Forget",
   "Dimentica tutto": "Forget everything",
@@ -58,5 +58,12 @@
   "Corso di studio": "Degree course",
   "Dipartimento": "Department",
   "Indirizzo di residenza": "Home address",
-  "Carriera precedente (corso e ateneo)": "Previous career (course and university)"
+  "Carriera precedente (corso e ateneo)": "Previous career (course and university)",
+  "Email personale": "Personal email",
+  "Matricola": "Student or staff number",
+  "Codice fiscale": "Italian tax code",
+  "Data di nascita": "Date of birth",
+  "Luogo di nascita": "Place of birth",
+  "Struttura o ufficio di afferenza": "Office or unit",
+  "Qualifica o ruolo": "Job title or role"
 }

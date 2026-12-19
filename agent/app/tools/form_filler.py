@@ -212,7 +212,8 @@ async def attach_document(field_id: str, runtime: ToolRuntime[ConversationContex
 
 # La validazione la fa lo stato del modulo (ShowProgress), non un tool: il modello non la chiamava mai.
 # La memoria: i dati dell'utente che si possono ricordare, e il sì che la accende.
-MEMORY_KEYS = ("cellulare", "corso", "dipartimento", "indirizzo", "carriera_precedente")
+MEMORY_KEYS = ("cellulare", "email_personale", "indirizzo", "corso", "dipartimento", "carriera_precedente", "matricola",
+               "codice_fiscale", "data_di_nascita", "luogo_di_nascita", "struttura_di_afferenza", "qualifica")
 MAX_REMEMBERED = 300
 # "Sì", "sì, ricordali", "ok", "va bene", "certo", "yes": la risposta alla domanda se ricordare i dati
 YES = re.compile(r"^\W*(s[iì]\b|yes\b|ok\b|okay\b|va bene\b|certo\b|d'accordo\b|ricorda)", re.IGNORECASE)
@@ -283,7 +284,9 @@ async def remember(key: Literal[MEMORY_KEYS], value: str, runtime: ToolRuntime[C
     """Ricorda un dato dell'utente per i prossimi moduli. Solo a memoria accesa e solo i dati dell'utente.
 
     Args:
-        key: Quale dato: cellulare, corso (di studio), dipartimento, indirizzo (di residenza) o carriera_precedente.
+        key: Quale dato: cellulare, email_personale, indirizzo (di residenza), corso (di studio), dipartimento,
+            carriera_precedente, matricola, codice_fiscale, data_di_nascita, luogo_di_nascita, struttura_di_afferenza
+            (per il personale) o qualifica (o ruolo).
         value: Il valore come l'ha dato l'utente.
     """
     if not memory_on(runtime):

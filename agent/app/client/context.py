@@ -32,8 +32,9 @@ class UserContext(BaseModel):
     memory: MemoryContext | None = Field(default=None, description=(
         "The assistant's memory: `enabled` says whether the user turned it on, `asked` whether the user was already "
         "asked about it, `values` the data the user asked to remember for the next forms (only when it is on): "
-        "cellulare (phone), corso (degree course), dipartimento (department), indirizzo (home address), "
-        "carriera_precedente (previous career)."))
+        "cellulare (phone), email_personale (personal email), indirizzo (home address), corso (degree course), "
+        "dipartimento (department), carriera_precedente (previous career), matricola, codice_fiscale, data_di_nascita, "
+        "luogo_di_nascita, struttura_di_afferenza (staff office or unit), qualifica (job title or role)."))
 
     def as_context(self) -> str:
         data = self.model_dump(mode="json")

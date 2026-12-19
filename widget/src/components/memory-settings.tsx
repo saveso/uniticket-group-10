@@ -51,7 +51,7 @@ export function MemorySettings({ onClose }: { onClose: () => void }) {
       </label>
       <p className="assistant-settings-hint">
         {t(
-          "Cellulare, corso di studio, dipartimento, indirizzo e carriera precedente: li uso per compilare i moduli e ti dico quando lo faccio. Se spegni la memoria, dimentico tutto.",
+          "Cellulare, email personale, indirizzo, corso di studio e gli altri dati che i moduli chiedono spesso: li uso per compilare i moduli e ti dico quando lo faccio. Se spegni la memoria, dimentico tutto.",
         )}
       </p>
       {state?.enabled && (

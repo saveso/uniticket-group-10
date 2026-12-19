@@ -155,8 +155,11 @@ gives a valid code and its check character confirms it. The widget sends the tex
 
 ## Memory
 
-The user can ask the assistant to remember their data for the next forms: phone, degree course, department, home
-address and previous career, the data that forms ask often and the uniTicket profile does not have. Django keeps them
+The user can ask the assistant to remember their data for the next forms, the personal data that forms ask most often:
+phone, personal email, home address, degree course, department, previous career, matricola, fiscal code, date and place
+of birth, office or unit, job title. The uniTicket profile wins: matricola, fiscal code and email come from the profile
+when it has them. A fiscal code is remembered only if it is valid; the year of course (it changes every year) and the
+IBAN are left out. Django keeps them
 (`AssistantMemory`, [memory.py](../../uniticket/extensions/assistant/memory.py)) and sends them with the user's context,
 under `memory`, only when memory is on.
 

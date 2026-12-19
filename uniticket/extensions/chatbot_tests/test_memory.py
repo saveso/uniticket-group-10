@@ -56,6 +56,17 @@ class MemoryTests(TestCase):
             with self.subTest(data=data):
                 self.assertEqual(self.post("/api/assistant/memory/values/", data).status_code, 400)
 
+    def test_the_other_personal_data_too_and_the_fiscal_code_only_if_valid(self):
+        self.post("/api/assistant/memory/", {"enabled": True})
+        self.post("/api/assistant/memory/values/", {"key": "email_personale", "value": "mario.rossi@gmail.com"})
+        response = self.post("/api/assistant/memory/values/", {"key": "codice_fiscale", "value": " rssmra02b14 d086u "})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([(item["key"], item["value"]) for item in response.data["values"]],
+                         [("email_personale", "mario.rossi@gmail.com"), ("codice_fiscale", "RSSMRA02B14D086U")])
+        wrong = self.post("/api/assistant/memory/values/", {"key": "codice_fiscale", "value": "RSSMRA02B14D086X"})
+        self.assertEqual(wrong.status_code, 400)
+
     def test_turning_it_off_forgets_everything(self):
         self.post("/api/assistant/memory/", {"enabled": True})
         self.post("/api/assistant/memory/values/", {"key": "cellulare", "value": "3471234567"})

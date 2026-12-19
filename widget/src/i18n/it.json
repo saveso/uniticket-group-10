@@ -47,7 +47,7 @@
   "Torna alla chat": "Torna alla chat",
   "Memoria": "Memoria",
   "Ricorda i miei dati per i prossimi moduli": "Ricorda i miei dati per i prossimi moduli",
-  "Cellulare, corso di studio, dipartimento, indirizzo e carriera precedente: li uso per compilare i moduli e ti dico quando lo faccio. Se spegni la memoria, dimentico tutto.": "Cellulare, corso di studio, dipartimento, indirizzo e carriera precedente: li uso per compilare i moduli e ti dico quando lo faccio. Se spegni la memoria, dimentico tutto.",
+  "Cellulare, email personale, indirizzo, corso di studio e gli altri dati che i moduli chiedono spesso: li uso per compilare i moduli e ti dico quando lo faccio. Se spegni la memoria, dimentico tutto.": "Cellulare, email personale, indirizzo, corso di studio e gli altri dati che i moduli chiedono spesso: li uso per compilare i moduli e ti dico quando lo faccio. Se spegni la memoria, dimentico tutto.",
   "Cosa ricordo di te": "Cosa ricordo di te",
   "Dimentica": "Dimentica",
   "Dimentica tutto": "Dimentica tutto",
@@ -58,5 +58,12 @@
   "Corso di studio": "Corso di studio",
   "Dipartimento": "Dipartimento",
   "Indirizzo di residenza": "Indirizzo di residenza",
-  "Carriera precedente (corso e ateneo)": "Carriera precedente (corso e ateneo)"
+  "Carriera precedente (corso e ateneo)": "Carriera precedente (corso e ateneo)",
+  "Email personale": "Email personale",
+  "Matricola": "Matricola",
+  "Codice fiscale": "Codice fiscale",
+  "Data di nascita": "Data di nascita",
+  "Luogo di nascita": "Luogo di nascita",
+  "Struttura o ufficio di afferenza": "Struttura o ufficio di afferenza",
+  "Qualifica o ruolo": "Qualifica o ruolo"
 }
