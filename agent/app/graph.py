@@ -19,7 +19,7 @@ from .agents.triage import create_triage_graph
 from .client.context import ConversationContext
 from .guardrail.jev import jev_guard, jev_output_guard
 from .guardrail.node import after_guardrail, make_guardrail_node
-from .guardrail.output import OutputGuard, should_block
+from .guardrail.output import OutputGuard, guard_mode
 from .llm import llm
 from .tools.triage import get_form_schema
 
@@ -119,9 +119,11 @@ async def synchronization_node(state: GraphState, runtime: Runtime[ConversationC
 
 def create_graph(checkpointer=None, guard_model=None, output_guard=None, input_block=None):
     """Il grafo principale. `input_block` e `output_guard` vengono da INPUT_GUARD e OUTPUT_GUARD se non li passa un test."""
+    input_judging = True
     if input_block is None:
-        input_block = should_block(os.getenv("INPUT_GUARD", ""), "INPUT_GUARD", "Guardrail")
-    output_guard = output_guard or OutputGuard(jev_output_guard, block=should_block(os.getenv("OUTPUT_GUARD", "")))
+        input_mode = guard_mode(os.getenv("INPUT_GUARD", ""), "INPUT_GUARD", "Guardrail")
+        input_block, input_judging = input_mode == "block", input_mode != "off"
+    output_guard = output_guard or OutputGuard.from_mode(jev_output_guard, os.getenv("OUTPUT_GUARD", ""))
     model = output_guard.hold(llm)
     triage_agent = create_triage_graph(model, output_guard)
     form_filler_agent = create_form_filler_agent(model, output_guard)
@@ -169,7 +171,8 @@ def create_graph(checkpointer=None, guard_model=None, output_guard=None, input_b
     )
 
     # se non ci passano un modello usiamo Jev: nei test ne passiamo uno finto
-    workflow.add_node("guardrail", make_guardrail_node(guard_model or jev_guard, block=input_block))
+    workflow.add_node("guardrail", make_guardrail_node(guard_model or jev_guard, block=input_block,
+                                                       judging=input_judging))
     workflow.add_node("state_sync", synchronization_node)
     workflow.add_node("triage_agent", triage_node)
     workflow.add_node("form_filler_agent", form_filler_node)

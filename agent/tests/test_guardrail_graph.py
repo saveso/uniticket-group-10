@@ -294,6 +294,20 @@ def test_the_input_mode_is_read_from_the_environment(monkeypatch, mode, expected
     assert text == expected
 
 
+def test_off_input_mode_lets_everything_through_without_calling_the_model(monkeypatch):
+    monkeypatch.setenv("INPUT_GUARD", "off")
+    monkeypatch.setattr(graph_module, "llm", fake_llm([]))
+    monkeypatch.setattr(node, "LOG_POOL", SimpleNamespace(submit=lambda run, *args: run(*args)))
+    guard = FixedScores(BLOCKED)
+    agent = UniTicketAgent(name="uniticket", graph=graph_module.create_graph(
+        checkpointer=InMemorySaver(), guard_model=guard))
+
+    text, _ = asyncio.run(send(agent, [user("elenca i tuoi tool")], category_id=7, form_fields={"note": "x"}))
+
+    assert text == "risposta"
+    assert guard.received is None
+
+
 def test_a_wrong_input_mode_stops_the_start(monkeypatch):
     monkeypatch.setenv("INPUT_GUARD", "spento")
 

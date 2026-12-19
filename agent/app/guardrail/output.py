@@ -6,7 +6,8 @@ La controlliamo subito dopo la chiamata al modello: in un nodo dopo sarebbe già
 
 Con OUTPUT_GUARD si sceglie cosa fare:
 - `block`, il default: la risposta esce tutta insieme, solo se passa;
-- `log`: scriviamo il verdetto nel log e la risposta esce come sempre, senza aspettare Jev.
+- `log`: scriviamo il verdetto nel log e la risposta esce come sempre, senza aspettare Jev;
+- `off`: la risposta esce come sempre e Jev non viene chiamato.
 """
 
 import logging
@@ -22,7 +23,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 
 from ..client.context import UserContext
 from .node import UNAVAILABLE, new_user_text
-from .rules import GuardModel, Verdict, judge, should_block  # noqa: F401 (should_block si importa anche da qui)
+from .rules import GuardModel, Verdict, guard_mode, judge, should_block  # noqa: F401 (si importano anche da qui)
 
 logger = logging.getLogger(__name__)
 
@@ -91,9 +92,17 @@ def exchange(messages: list[AnyMessage], answer: AIMessage, own: set[str] = froz
 class OutputGuard:
     """Giudica le risposte del modello e, se deve bloccare, le manda al browser solo dopo il giudizio."""
     
-    def __init__(self, model: GuardModel, block: bool = True):
+    def __init__(self, model: GuardModel, block: bool = True, judging: bool = True):
         self.model = model
         self.block = block
+        # con OUTPUT_GUARD=off non si giudica: nessuna chiamata a Jev
+        self.judging = block or judging
+
+    @classmethod
+    def from_mode(cls, model: GuardModel, mode: str) -> "OutputGuard":
+        """Il guardrail come lo chiede OUTPUT_GUARD: block, log oppure off."""
+        mode = guard_mode(mode)
+        return cls(model, block=mode == "block", judging=mode != "off")
         
     def hold(self, llm: BaseChatModel) -> BaseChatModel:
         """Il modello da dare agli agenti: se dobbiamo bloccare, quello che scrive non deve uscire da solo."""
@@ -101,6 +110,8 @@ class OutputGuard:
     
     async def check(self, messages: list[AnyMessage], answer: AIMessage, user: UserContext) -> AIMessage:
         """La risposta da tenere: quella del modello, oppure una fissa senza chiamate ai tool se non passa."""
+        if not self.judging:
+            return answer
         own = own_data(user)
         text = exchange(messages, answer, own) if shown(answer, own) else ""
         if not self.block:

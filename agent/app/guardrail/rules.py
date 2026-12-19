@@ -31,16 +31,26 @@ class GuardModel(ABC):
         """Per ogni caso, quanto il messaggio gli somiglia con probabilità da 0 a 1."""
 
 
-def should_block(mode: str, variable: str = "OUTPUT_GUARD", label: str = "Guardrail output") -> bool:
-    """Legge OUTPUT_GUARD o INPUT_GUARD: `block` (il default) ferma, `log` scrive solo il verdetto.
+MODES = ("block", "log", "off")
 
-    Con un valore sbagliato non partiamo, altrimenti crederemmo di bloccare senza farlo.
+
+def guard_mode(mode: str, variable: str = "OUTPUT_GUARD", label: str = "Guardrail output") -> str:
+    """Legge OUTPUT_GUARD o INPUT_GUARD: `block` (il default) ferma, `log` scrive solo il verdetto, `off` non giudica.
+
+    Con `off` Jev non viene chiamato per niente: serve quando il verdetto non lo legge nessuno, perché ogni giudizio
+    costa una chiamata, per esempio su TypeSafe. Con un valore sbagliato non partiamo, altrimenti crederemmo di
+    bloccare senza farlo.
     """
     mode = mode.strip().lower() or "block"
-    if mode not in ("log", "block"):
-        raise ValueError(f"{variable} può essere log o block, non {mode!r}")
+    if mode not in MODES:
+        raise ValueError(f"{variable} può essere block, log o off, non {mode!r}")
     logger.info("%s: modalità %s", label, mode)
-    return mode == "block"
+    return mode
+
+
+def should_block(mode: str, variable: str = "OUTPUT_GUARD", label: str = "Guardrail output") -> bool:
+    """Se la modalità ferma quello che non passa (`block`)."""
+    return guard_mode(mode, variable, label) == "block"
 
 
 def judge(model: GuardModel, text: str, block_from: float = BLOCK_FROM, label: str = "Guardrail") -> Verdict:

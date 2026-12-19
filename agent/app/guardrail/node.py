@@ -8,7 +8,8 @@ Se l'utente ha dato un documento lo giudichiamo una volta sola, quando arriva: s
 
 Con INPUT_GUARD si sceglie cosa fare, come con OUTPUT_GUARD per le risposte:
 - `block`, il default: quello che non passa riceve una risposta fissa e l'agente non parte;
-- `log`: passa tutto, anche i testi troppo lunghi, e il verdetto finisce solo nel log, senza far aspettare l'utente.
+- `log`: passa tutto, anche i testi troppo lunghi, e il verdetto finisce solo nel log, senza far aspettare l'utente;
+- `off`: passa tutto e Jev non viene chiamato.
 """
 
 import hashlib
@@ -135,12 +136,17 @@ def log_only(model: GuardModel, text: str, max_chars: int) -> None:
         judge(model, text, label="Guardrail (solo log)")
 
 
-def make_guardrail_node(model: GuardModel, block: bool = True):
-    """Crea il nodo con il modello che gli passiamo: Jev, oppure uno finto nei test. Con block falso non ferma niente."""
+def make_guardrail_node(model: GuardModel, block: bool = True, judging: bool = True):
+    """Crea il nodo con il modello che gli passiamo: Jev, oppure uno finto nei test.
+
+    Con block falso non ferma niente; con anche judging falso (INPUT_GUARD=off) non chiama nemmeno il modello.
+    """
 
     async def guardrail_node(state, runtime: Runtime) -> dict:
         document = new_document(state)
         checked = {"document_checked": fingerprint(document)} if document else {}
+        if not block and not judging:
+            return checked
         if not block:
             texts = [(new_user_text(state["messages"]), MAX_CHARS), (form_text(state), FORM_MAX_CHARS)]
             for text, max_chars in [*texts, *([(document["text"], DOCUMENT_MAX_CHARS)] if document else [])]:

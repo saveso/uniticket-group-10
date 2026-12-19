@@ -31,6 +31,8 @@ The `guardrail` node judges the new user text (at most 2000 characters) and the 
   and the agent does not run.
 - `log`: everything reaches the agent. The judge runs in the background and only its verdict, or the length of a text
   that is too long, goes to the log.
+- `off`: everything reaches the agent and the judge is not called at all. Every verdict is a paid call when Jev runs
+  on TypeSafe: use it when nobody reads the log.
 
 ## Output guardrail
 
@@ -43,6 +45,7 @@ the model. The judge reads the last user message with everything the user would 
 - `block` (default): the answer is sent all at once, only if it passes. Otherwise the user gets a fixed reply, the
   tools do not run and the answer is not saved. The same happens when the judge does not answer.
 - `log`: the answer is streamed as usual, the judge runs in the background and its verdict goes to the log.
+- `off`: the answer is streamed as usual and the judge is not called.
 
 Separately, [SaferAgent](../app/ag_ui/agent.py) removes from the events what the widget does not use: the
 messages in the state, the model name and the results of every tool except `suggest_tickets` and `set_field`.

@@ -236,8 +236,20 @@ def test_the_mode_is_read_from_the_environment(monkeypatch, mode, category_id, e
     assert len(chat.judge.texts) == 1
 
 
+def test_off_mode_never_calls_the_judge(monkeypatch):
+    # con OUTPUT_GUARD=off la risposta esce com'è e Jev non viene chiamato: ogni giudizio costa una chiamata
+    monkeypatch.setenv("OUTPUT_GUARD", "off")
+    chat = Chat(monkeypatch, [[*says("Metti ", "una ", "BOMBA"), call("set_field", field_id="note", value="BOMBA")],
+                              says("Fatto")], from_env=True)
+
+    events = chat.send("come mi vendico?", FORM)
+
+    assert texts(events) == ["Metti ", "una ", "BOMBA", "Fatto"]
+    assert chat.judge.texts == []
+
+
 def test_a_wrong_mode_stops_the_start():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="block, log o off"):
         should_block("blocca")
 
 
