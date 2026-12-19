@@ -70,6 +70,17 @@ def test_after_a_yes_in_this_turn_the_data_can_be_remembered_at_once():
     assert run(remember, runtime(MemoryContext(asked=True), later), key="cellulare", value="333")["ok"] is False
 
 
+def test_set_memory_and_remember_in_the_same_step_after_a_yes():
+    # il modello li chiama insieme: quando remember gira, set_memory non ha ancora un risultato
+    both = AIMessage("", tool_calls=[{"name": "set_memory", "args": {"enabled": True}, "id": "c0"},
+                                     {"name": "remember", "args": {"key": "cellulare", "value": "347"}, "id": "c1"}])
+    off = MemoryContext(asked=True)
+    assert run(remember, runtime(off, [HumanMessage("Sì, ricordali"), both]), key="cellulare", value="347")["ok"] is True
+    # senza un sì dell'utente la chiamata non basta
+    assert run(remember, runtime(off, [HumanMessage("il numero è 347"), both]), key="cellulare",
+               value="347")["ok"] is False
+
+
 def test_only_the_expected_keys_can_be_remembered():
     schema = remember.tool_call_schema.model_json_schema()
     assert schema["properties"]["key"]["enum"] == list(form_filler.MEMORY_KEYS)

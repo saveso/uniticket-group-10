@@ -48,6 +48,20 @@ test("the memory api calls Django with the right method, address and body", asyn
   await assert.rejects(refused.remember("corso", "Informatica"));
 });
 
+test("writes reach Django one after the other, in order", async () => {
+  // l'accensione risponde più lentamente del dato: il dato deve comunque partire dopo
+  const done = [];
+  const request = async (url, init = {}) => {
+    const body = init.body ?? "";
+    await new Promise((resolve) => setTimeout(resolve, body.includes("enabled") ? 30 : 1));
+    done.push(body);
+    return { ok: true, json: async () => STATE };
+  };
+  const api = memoryApi(request);
+  await Promise.all([api.setEnabled(true), api.remember("cellulare", "3471234567")]);
+  assert.deepEqual(done, ['{"enabled":true}', '{"key":"cellulare","value":"3471234567"}']);
+});
+
 test("the cards act only on a result that went well", () => {
   assert.deepEqual(readRememberResult('{"ok": true, "key": "corso", "value": "Informatica"}'), {
     ok: true,

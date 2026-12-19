@@ -53,16 +53,30 @@ function writing(method: string, body?: unknown): RequestInit {
     : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
-/** Le operazioni sulla memoria, con la fetch di Django (sessione e token CSRF). */
+/**
+ * Le operazioni sulla memoria, con la fetch di Django (sessione e token CSRF).
+ *
+ * Le scritture partono una dopo l'altra, nell'ordine in cui arrivano: l'agente accende la memoria e ricorda un dato
+ * nello stesso messaggio, e il dato non deve arrivare a Django prima dell'accensione.
+ */
 export function memoryApi(request: typeof fetch) {
+  let queue: Promise<unknown> = Promise.resolve();
+  const inOrder = (write: () => Promise<MemoryState>): Promise<MemoryState> => {
+    const next = queue.then(write, write);
+    queue = next.catch(() => undefined);
+    return next;
+  };
   return {
     read: () => send(request, MEMORY_URL),
-    setEnabled: (enabled: boolean) => send(request, MEMORY_URL, writing("POST", { enabled })),
+    setEnabled: (enabled: boolean) =>
+      inOrder(() => send(request, MEMORY_URL, writing("POST", { enabled }))),
     remember: (key: string, value: string) =>
-      send(request, `${MEMORY_URL}values/`, writing("POST", { key, value })),
+      inOrder(() => send(request, `${MEMORY_URL}values/`, writing("POST", { key, value }))),
     forget: (key: string) =>
-      send(request, `${MEMORY_URL}values/${encodeURIComponent(key)}/`, writing("DELETE")),
-    forgetAll: () => send(request, MEMORY_URL, writing("DELETE")),
+      inOrder(() =>
+        send(request, `${MEMORY_URL}values/${encodeURIComponent(key)}/`, writing("DELETE")),
+      ),
+    forgetAll: () => inOrder(() => send(request, MEMORY_URL, writing("DELETE"))),
   };
 }
 

@@ -237,10 +237,30 @@ def turned_on_in_turn(messages) -> bool:
     return False
 
 
+def turning_on_now(messages) -> bool:
+    """Se il modello sta accendendo la memoria nello stesso passo, dopo un sì dell'utente.
+
+    Il modello chiama spesso set_memory e remember insieme: quando remember gira, il risultato di set_memory non è
+    ancora nella conversazione. Conta la chiamata, ma solo se l'ultimo messaggio dell'utente è un sì.
+    """
+    messages = list(messages or [])
+    if not YES.match(last_user_text(messages)):
+        return False
+    for message in reversed(messages):
+        if isinstance(message, HumanMessage):
+            return False
+        if isinstance(message, AIMessage) and any(
+                call["name"] == "set_memory" and call.get("args", {}).get("enabled") is True
+                for call in message.tool_calls):
+            return True
+    return False
+
+
 def memory_on(runtime: ToolRuntime[ConversationContext]) -> bool:
     """La memoria è accesa: lo era all'inizio del turno, oppure l'utente l'ha appena accesa."""
     memory = runtime.context.user.memory
-    return bool(memory and memory.enabled) or turned_on_in_turn((runtime.state or {}).get("messages"))
+    messages = (runtime.state or {}).get("messages")
+    return bool(memory and memory.enabled) or turned_on_in_turn(messages) or turning_on_now(messages)
 
 
 @tool(parse_docstring=True)
