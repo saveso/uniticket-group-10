@@ -6,6 +6,7 @@ import httpx
 
 from django.conf import settings
 from django.http import StreamingHttpResponse
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.exceptions import PermissionDenied
@@ -67,7 +68,8 @@ class AgentProxyView(APIView):
 
         thread_id = serializer.validated_data["threadId"]
 
-        if not AssistantThread.objects.filter(id=thread_id, user=request.user).exists():
+        # l'update conta le righe: zero vuol dire che la conversazione non c'è o non è dell'utente
+        if not AssistantThread.objects.filter(id=thread_id, user=request.user).update(updated_at=timezone.now()):
             raise PermissionDenied("Thread not found or access denied")
 
         client = httpx.Client(

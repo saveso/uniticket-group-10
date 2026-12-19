@@ -2,6 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class AssistantThread(models.Model):
@@ -22,3 +23,5 @@ class AssistantThread(models.Model):
         related_name="assistant_threads",
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    # l'ultimo messaggio: il widget riprende la conversazione più recente, e dopo 30 giorni senza uso si cancella
+    updated_at = models.DateTimeField(default=timezone.now, db_index=True)

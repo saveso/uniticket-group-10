@@ -1,6 +1,6 @@
 from django.urls import include, path
 
-from .thread import CreateThreadView
+from .thread import CreateThreadView, CurrentThreadView, ThreadMessagesView
 
 from .api import AgentProxyView
 from .catalog import AvailableCategoriesView, AvailableStructuresView
@@ -19,5 +19,8 @@ urlpatterns = [
     path("api/assistant/search/", CategorySearchView.as_view(), name="assistant_search"),
     path("api/assistant/document/", DocumentTextView.as_view(), name="assistant_document"),
     path("api/assistant/thread/new/", CreateThreadView.as_view(), name="assistant-thread-new"),
+    path("api/assistant/thread/current/", CurrentThreadView.as_view(), name="assistant-thread-current"),
+    path("api/assistant/thread/<uuid:thread_id>/messages/", ThreadMessagesView.as_view(),
+         name="assistant-thread-messages"),
     path("", include("uni_ticket_project.urls")),
 ]
