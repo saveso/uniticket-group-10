@@ -77,8 +77,9 @@ def to_remember(schema: dict, values: dict[str, Any], user: UserContext,
                 remembered_now: set[str] = frozenset()) -> list[tuple[str, str, str]]:
     """I valori del modulo da ricordare: (chiave, valore, etichetta del campo), uno per chiave.
 
-    Solo quelli che corrispondono a un dato della memoria, che la memoria non ha già uguale, che il profilo non dà,
-    e che non sono stati ricordati in questo turno. Un codice fiscale solo se è valido.
+    Solo quelli che corrispondono a un dato della memoria, che la memoria non ha già (uguale o dentro il valore
+    ricordato), che il profilo non dà, e che non sono stati ricordati in questo turno. Un codice fiscale solo se è
+    valido.
     """
     memory = user.memory.values if user.memory else {}
     found: dict[str, tuple[str, str, str]] = {}
@@ -88,7 +89,8 @@ def to_remember(schema: dict, values: dict[str, Any], user: UserContext,
         if key is None or key in found or key in remembered_now or isinstance(value, (bool, list, dict)):
             continue
         text = " ".join(str(value or "").split())
-        if not text or plain(text) == plain(memory.get(key, "")) or from_profile(key, text, user):
+        # "Rende" nel campo "Residente in" è un pezzo dell'indirizzo ricordato, non un indirizzo nuovo
+        if not text or plain(text) in plain(memory.get(key, "")) or from_profile(key, text, user):
             continue
         if key == "codice_fiscale":
             if not valid_fiscal_code(text):

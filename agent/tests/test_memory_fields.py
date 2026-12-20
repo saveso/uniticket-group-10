@@ -58,6 +58,16 @@ def test_memory_on_lists_the_new_data_of_the_form_and_nothing_else():
         "carriera_precedente"]
 
 
+def test_a_piece_of_the_remembered_address_does_not_replace_it():
+    # il modulo 73 chiede comune, provincia, CAP e via in campi separati: "Residente in" ha solo il comune
+    schema = {"fields": [{"id": "residente_in", "label": "Residente in"}]}
+    memory = MemoryContext(enabled=True, asked=True, values={"indirizzo": "Via Pietro Bucci 12, 87036 Rende (CS)"})
+    assert to_remember(schema, {"residente_in": "Rende"}, user(memory)) == []
+    # un indirizzo davvero nuovo si propone ancora
+    assert to_remember(schema, {"residente_in": "Via Roma 5, Cosenza"}, user(memory)) == [
+        ("indirizzo", "Via Roma 5, Cosenza", "Residente in")]
+
+
 def test_a_valid_fiscal_code_is_listed_unless_the_profile_has_one():
     values = {**VALUES, "codice_fiscale": "rssmra02b14d086u"}
     memory = MemoryContext(enabled=True, asked=True)
