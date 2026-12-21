@@ -13,7 +13,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemM
 
 from ..client.context import ConversationContext
 from ..forms.memory import memory_note, remembered_in_turn
-from ..forms.progress import form_progress, status_text
+from ..forms.progress import document_note, form_progress, status_text
 from ..guardrail.node import HideStopped
 from ..guardrail.output import CheckAnswer, OutputGuard
 from ..tools.form_filler import form_filler_tools
@@ -179,7 +179,8 @@ class ShowProgress(AgentMiddleware):
         # la memoria: i valori da ricordare li trova il codice, il modello conferma chiamando remember
         user = getattr(request.runtime.context, "user", None)
         memory = memory_note(schema, values, user, remembered_in_turn(request.messages)) if user else ""
-        note = SystemMessage(content=f"{status}\n\n{memory}" if memory else status)
+        whose = document_note(request.state.get("document"), user.first_name, user.last_name) if user else ""
+        note = SystemMessage(content="\n\n".join(part for part in (status, whose, memory) if part))
         return await handler(request.override(messages=[*request.messages, note]))
 
     @staticmethod

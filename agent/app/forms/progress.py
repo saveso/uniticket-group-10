@@ -1,5 +1,7 @@
 """A che punto è il modulo aperto: cosa manca e chi lo deve dare. Lo calcola il codice, non il modello."""
 
+import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -92,3 +94,22 @@ def status_text(progress: Progress, values: dict[str, Any], problems: list[str] 
         parts.append("Nothing left to ask. uniTicket has checked the form: no problems." if problems is not None else
                      "Nothing left to ask. uniTicket could not check the form now: say so.")
     return "\n\n".join(parts)
+
+
+def words(text: str) -> set[str]:
+    """Le parole di un testo, minuscole e senza accenti: "ROSSÌ" e "rossi" sono la stessa."""
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().casefold()
+    return set(re.findall(r"[a-z]+", ascii_text))
+
+
+def document_note(document: dict | None, first_name: str, last_name: str) -> str:
+    """Se nel documento non c'è il nome dell'utente: da solo il modello a volte non nota che è di un'altra persona.
+
+    Dice il fatto, non cosa fare: un documento del delegato va nei campi del delegato senza chiedere niente.
+    """
+    name = words(f"{first_name} {last_name}")
+    if not document or not name or name <= words(document.get("text", "")):
+        return ""
+    return (f"The user's name ({first_name} {last_name}) is not in the document «{document.get('name')}»: if the "
+            "document names another person, it is about that person, and the rule on data of another person applies. "
+            "If you have not said it yet, say it once in your answer.")

@@ -11,7 +11,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.types import Command
 
 from app.ag_ui.agent import NOT_APPLIED, SHOWN_RESULTS, for_browser
-from app.forms.progress import form_progress, status_text
+from app.forms.progress import document_note, form_progress, status_text
 from app.tools import form_filler
 
 CONTRACT = {"name": "contratto.pdf", "text": "Titolare: prof. Aldo Ferri."}
@@ -105,3 +105,17 @@ def test_a_no_from_the_user_is_respected_whatever_the_model_does(last):
     result = attach("contratto", messages=[*FIRST, PROPOSAL, HumanMessage(last)])
 
     assert result["ok"] is False and "non allegarlo" in result["error"]
+
+
+def test_the_assistant_is_told_when_the_users_name_is_not_in_the_document():
+    maria = {"name": "carta.jpg", "text": "CARTA D'IDENTITA\nCognome: ROSSI\nNome: MARIA\nNata a ROMA"}
+    mine = {"name": "esami.jpg", "text": "Studente: ROSSÌ MÀRIO\nStoria medievale 12 CFU"}
+
+    note = document_note(maria, "Mario", "Rossi")
+    assert "(Mario Rossi) is not in the document «carta.jpg»" in note
+    assert "say it once" in note
+    # il nome c'è anche in maiuscolo e con gli accenti: niente nota
+    assert document_note(mine, "Mario", "Rossi") == ""
+    assert document_note(None, "Mario", "Rossi") == ""
+    # senza il nome dell'utente non si può controllare
+    assert document_note(maria, "", "") == ""
