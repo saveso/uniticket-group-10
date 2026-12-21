@@ -198,7 +198,7 @@ function ActiveAssistantSession({
     [url, request, threadId],
   );
 
-  const suggestions = useFollowUpSuggestions(agent);
+  const suggestions = useFollowUpSuggestions(agent, selectedCategory);
   const memory = useMemo(() => memoryApi(request), [request]);
   // i messaggi della conversazione ripresa: senza, dopo aver ricaricato la pagina la chat sembrerebbe vuota
   const history = useMemo(() => threadHistory(request, threadId), [request, threadId]);

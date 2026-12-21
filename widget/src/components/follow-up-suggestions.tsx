@@ -2,6 +2,7 @@ import { AuiIf, ThreadPrimitive, useAuiState, type ThreadSuggestion } from "@ass
 import type { HttpAgent } from "@ag-ui/client";
 import { useEffect, useState } from "react";
 import { z } from "zod";
+import { useI18n } from "../i18n";
 
 const suggestionsSchema = z.object({
   suggestions: z
@@ -19,8 +20,17 @@ export function readFollowUpSuggestions(value: unknown): ThreadSuggestion[] | nu
   return result.success ? result.data.suggestions : null;
 }
 
-export function useFollowUpSuggestions(agent: HttpAgent) {
+/** I pulsanti di un modulo appena aperto: lo studente vede che può chiedere aiuto, senza chiamare il modello. */
+export function formSuggestions(t: (key: string) => string): ThreadSuggestion[] {
+  return [
+    { title: t("Aiutami a compilarlo"), prompt: t("Aiutami a compilare questo modulo") },
+    { title: t("Cosa mi serve?"), prompt: t("Cosa mi serve per presentare questo modulo?") },
+  ];
+}
+
+export function useFollowUpSuggestions(agent: HttpAgent, openForm: string) {
   const [suggestions, setSuggestions] = useState<ThreadSuggestion[]>([]);
+  const t = useI18n();
 
   useEffect(() => {
     setSuggestions([]);
@@ -34,6 +44,10 @@ export function useFollowUpSuggestions(agent: HttpAgent) {
     });
     return () => subscription.unsubscribe();
   }, [agent]);
+
+  useEffect(() => {
+    if (openForm) setSuggestions(formSuggestions(t));
+  }, [openForm, t]);
 
   return suggestions;
 }

@@ -8,6 +8,10 @@ import {
   reduceFieldUpdate,
 } from "../src/django/use-ticket-form.ts";
 import { createI18n } from "../src/i18n/index.tsx";
+import {
+  formSuggestions,
+  readFollowUpSuggestions,
+} from "../src/components/follow-up-suggestions.tsx";
 import { dropLoadedScripts, releaseModalLock } from "../src/django/htmx.ts";
 import { rememberFiles, restoreFiles } from "../src/django/keep-files.ts";
 import { DOCUMENT_URL, readDocument } from "../src/django/document.ts";
@@ -26,6 +30,14 @@ test("unsupported languages fall back to English", () => {
   assert.equal(createI18n("it-IT")("Invia"), "Invia");
   assert.equal(createI18n("en-US")("Invia"), "Send");
   assert.equal(createI18n()("Invia"), "Invia");
+});
+
+test("the buttons of an opened form are translated and fit the suggestion limits", () => {
+  for (const language of ["it", "en"]) {
+    const suggestions = formSuggestions(createI18n(language));
+    assert.deepEqual(readFollowUpSuggestions({ suggestions }), suggestions);
+  }
+  assert.equal(formSuggestions(createI18n("en"))[0].prompt, "Help me fill in this form");
 });
 
 test("ticket results reject malformed data and unsafe URLs", () => {
