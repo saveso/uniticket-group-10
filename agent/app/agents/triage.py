@@ -6,7 +6,7 @@ from uuid import uuid4
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
-from langgraph.graph import START, MessagesState, StateGraph
+from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.runtime import Runtime
 
@@ -15,7 +15,7 @@ from ..conversation import find_result
 from ..guardrail.node import visible
 from ..guardrail.output import OutputGuard
 from ..tools.triage import suggest_tickets, triage_tools
-from .answer import with_text
+from .answer import ENDS_TURN, with_text
 from .departments import department_list
 
 
@@ -79,12 +79,24 @@ def decided_categories(messages: list[AnyMessage]) -> list[dict]:
     return []
 
 
-def after_tools(state: MessagesState) -> Literal["propose", "assistant"]:
+def only_buttons(messages: list[AnyMessage]) -> bool:
+    """Se l'ultima risposta del modello chiamava solo i pulsanti di risposta: il suo testo chiude il turno."""
+    for message in reversed(messages):
+        if isinstance(message, AIMessage):
+            return bool(message.tool_calls) and all(call["name"] in ENDS_TURN for call in message.tool_calls)
+    return False
+
+
+def after_tools(state: MessagesState) -> Literal["propose", "assistant", "__end__"]:
     """Se la decisione porta delle categorie se ne mostrano le card; altrimenti si torna dal triage.
 
     Vale anche per una domanda (ASK): l'utente che riconosce la sua richiesta tra le card la apre subito.
+    Dopo i soli pulsanti di risposta il turno finisce: un grafo fatto a mano ignora il return_direct del tool, e
+    tornando dal modello questo riscriverebbe la stessa risposta.
     """
-    return "propose" if decided_categories(state["messages"]) else "assistant"
+    if decided_categories(state["messages"]):
+        return "propose"
+    return END if only_buttons(state["messages"]) else "assistant"
 
 
 def propose(state: MessagesState) -> dict:

@@ -84,6 +84,18 @@ def test_a_proposal_shows_the_decided_cards_and_then_the_assistant_answers(monke
     assert isinstance(model.seen[-1][-1], ToolMessage)
 
 
+def test_after_the_reply_buttons_the_turn_ends_without_writing_the_answer_again(monkeypatch):
+    buttons = AIMessage("Quale delle due situazioni riguarda il tuo problema?", tool_calls=[
+        {"name": "suggest_follow_up_suggestions", "id": "call-buttons", "type": "tool_call",
+         "args": {"suggestions": [{"title": "Wifi", "prompt": "Il wifi non va"}]}}])
+    model = ScriptedModel(find_call(), buttons, AIMessage("Quale delle due situazioni riguarda il tuo problema?"))
+
+    messages = run(monkeypatch, model, [LAUREA, TASSE])
+
+    assert len(model.seen) == 2
+    assert [m.text for m in messages if isinstance(m, AIMessage) and m.text] == [buttons.text]
+
+
 def test_without_categories_no_cards_are_shown(monkeypatch):
     model = ScriptedModel(find_call(), AIMessage("Nel catalogo non c'è un servizio adatto."))
 

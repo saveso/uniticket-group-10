@@ -57,7 +57,7 @@ messages in the state, the model name and the results of every tool except `sugg
 ## An answer to read
 
 A model can end its turn without writing anything: with no text and no tool call, or calling only the quick replies,
-which end the turn in the form filler. The user would see an empty message. Before the output guard, both agents give
+which end the turn. The user would see an empty message. Before the output guard, both agents give
 the answer to [with_text](../app/agents/answer.py): if nothing has been written to the user since their last message,
 the model is asked once more, without tools, to answer in a few words. The quick replies of the first answer stay.
 If it still writes nothing, the user gets a fixed reply. Every model answer leaves a line in the log with the length
@@ -67,6 +67,8 @@ of its text and the names of the tools it calls, never the text itself.
 
 [create_triage_graph()](../app/agents/triage.py) calls the model and runs the requested tools.
 If the category search returns results to show, `propose` builds the `suggest_tickets` call for the cards.
+When the model's answer calls only the reply buttons, the turn ends after them: its text is already the reply. A hand-made
+graph ignores the tool's `return_direct`, and going back to the model made it write the same answer twice.
 
 ```mermaid
 flowchart TD
@@ -74,6 +76,7 @@ flowchart TD
     Assistant -->|No tool requested| End([Return to the main graph])
     Tools -->|Categories to show| Propose[propose]
     Propose -->|suggest_tickets| Tools
+    Tools -->|Only reply buttons| End
     Tools -->|Other result| Assistant
 ```
 
