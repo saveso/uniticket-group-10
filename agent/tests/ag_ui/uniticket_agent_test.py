@@ -330,6 +330,21 @@ class UniTicketAgentTest(unittest.IsolatedAsyncioTestCase):
         )
 
 
+    async def test_a_new_document_goes_to_the_form_filler_even_after_a_triage_handoff(self):
+        uniticket = AsyncMock(spec=UniTicketAPI)
+        uniticket.get_form_schema.return_value = SimpleNamespace(model_dump=lambda **kwargs: {"fields": []})
+        context = ConversationContext(**{**vars(make_conversation_context(uniticket)), "category_id": 67})
+        state = {"current_agent": "triage_agent", "category_id": 67,
+                 "document": {"name": "esami.jpg", "text": "Analisi 1 - 9 CFU"}}
+
+        arrived = await synchronization_node(state=state, runtime=Runtime(context=context))
+        self.assertEqual(arrived["current_agent"], "form_filler_agent")
+
+        # nei turni dopo lo stesso documento non toglie la parola al triage
+        later = await synchronization_node(state={**state, "document_routed": arrived["document_routed"]},
+                                           runtime=Runtime(context=context))
+        self.assertEqual(later["current_agent"], "triage_agent")
+
     async def test_create_graph_propagates_context_and_preserves_user_fields(self):
         uniticket = AsyncMock(spec=UniTicketAPI)
 

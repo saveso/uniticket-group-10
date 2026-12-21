@@ -18,7 +18,7 @@ from .agents.form_filler import create_form_filler_agent
 from .agents.triage import create_triage_graph
 from .client.context import ConversationContext
 from .guardrail.jev import jev_guard, jev_output_guard
-from .guardrail.node import after_guardrail, make_guardrail_node
+from .guardrail.node import after_guardrail, fingerprint, make_guardrail_node
 from .guardrail.output import OutputGuard, guard_mode
 from .forms.values import canonical_values
 from .llm import llm
@@ -34,6 +34,8 @@ class UniTicketState(TypedDict, total=False):
     # dell'ultimo che il guardrail ha giudicato.
     document: dict[str, Any] | None
     document_checked: str | None
+    # l'impronta dell'ultimo documento passato al form filler
+    document_routed: str | None
     # l'impronta del testo del modulo che il guardrail ha fatto passare l'ultima volta
     form_checked: str | None
 
@@ -91,9 +93,12 @@ async def synchronization_node(state: GraphState, runtime: Runtime[ConversationC
     previous_category_id = state.get("category_id")
 
     # Un modulo appena aperto lo compila il form filler; con lo stesso modulo resta l'agente attivo, che dopo un
-    # triage_handoff è il triage.
+    # triage_handoff è il triage. Un documento nuovo va al form filler, l'unico che lo legge: il widget lo fa
+    # allegare solo con un modulo aperto, per compilarlo.
+    document = state.get("document")
+    new_document = bool(document) and fingerprint(document) != state.get("document_routed")
     current_agent = state.get("current_agent")
-    if current_agent is None or category_id != previous_category_id:
+    if current_agent is None or category_id != previous_category_id or new_document:
         current_agent = "form_filler_agent"
 
     # Passando a un altro modulo, i valori del precedente non valgono più.
@@ -107,6 +112,7 @@ async def synchronization_node(state: GraphState, runtime: Runtime[ConversationC
         "form_schema": schema,
         # le opzioni che la pagina rimanda con un a capo diverso tornano come le scrive lo schema
         "form_fields": canonical_values(schema, values) if "fields" in schema else values,
+        **({"document_routed": fingerprint(document)} if new_document else {}),
     }
 
 def create_graph(checkpointer=None, guard_model=None, output_guard=None, input_block=None):
