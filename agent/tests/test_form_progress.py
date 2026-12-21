@@ -6,8 +6,9 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
+from app.agents.answer import ALREADY_SAID
 from app.agents.form_filler import ShowProgress
 from app.client.api import FieldValidationError, FormValidationResult
 from app.forms.progress import describe, form_progress, status_text
@@ -59,10 +60,10 @@ def test_only_a_few_options_are_listed_without_the_empty_one():
     assert describe(many).endswith("39 options, see the schema")
 
 
-def run(state, validation):
+def run(state, validation, messages=None):
     """Cosa legge il modello dopo il middleware, e la chiamata di validazione."""
     api = SimpleNamespace(validate_form=validation)
-    request = SimpleNamespace(state=state, messages=[HumanMessage("ciao")],
+    request = SimpleNamespace(state=state, messages=messages or [HumanMessage("ciao")],
                               runtime=SimpleNamespace(context=SimpleNamespace(uniticket=api, category_id=7)))
     request.override = lambda messages: SimpleNamespace(messages=messages)
 
@@ -98,6 +99,20 @@ def test_a_complete_form_is_checked_by_uniticket_before_the_model_answers(valida
     validation.assert_awaited_once_with(7, DONE)
     assert expected in read[-1]
     assert ("no problems" in read[-1]) == (expected == "no problems")
+
+
+def test_after_a_text_written_with_the_tools_the_model_is_told_not_to_repeat_it():
+    call = {"name": "set_field", "args": {"field_id": "nome", "value": "Ada"}, "id": "c1"}
+    turn = [HumanMessage("compila"), AIMessage("Ho inserito il nome.", tool_calls=[call]),
+            ToolMessage("ok", tool_call_id="c1")]
+    state = {"form_schema": SCHEMA, "form_fields": {"nome": "Ada"}}
+
+    assert ALREADY_SAID in run(state, AsyncMock(), turn)[-1]
+    # senza testo prima dei tool non c'è niente da non ripetere
+    silent = [turn[0], AIMessage("", tool_calls=[call]), turn[2]]
+    assert ALREADY_SAID not in run(state, AsyncMock(), silent)[-1]
+    # un testo di un turno precedente non conta
+    assert ALREADY_SAID not in run(state, AsyncMock(), [*turn, HumanMessage("grazie")])[-1]
 
 
 def test_without_the_schema_nothing_is_said_about_what_is_missing():

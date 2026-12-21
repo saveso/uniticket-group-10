@@ -63,6 +63,10 @@ the model is asked once more, without tools, to answer in a few words. The quick
 If it still writes nothing, the user gets a fixed reply. Every model answer leaves a line in the log with the length
 of its text and the names of the tools it calls, never the text itself.
 
+A text written together with tool calls reaches the user at once, and after the tools the model used to write it again
+in other words. When the model has already written something in the turn, both agents now tell it, before the next
+call, that the user has read it: it goes on with only what is new, or writes nothing.
+
 ## Triage
 
 [create_triage_graph()](../app/agents/triage.py) calls the model and runs the requested tools.

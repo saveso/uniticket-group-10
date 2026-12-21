@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app import graph
 from app.agents import triage
+from app.agents.answer import ALREADY_SAID
 from app.tools import triage as tools
 from app.client.api import UniTicketAPI
 from app.client.context import ConversationContext, UserContext
@@ -111,6 +112,16 @@ def test_after_the_reply_buttons_the_turn_ends_without_writing_the_answer_again(
 
     assert len(model.seen) == 2
     assert [m.text for m in messages if isinstance(m, AIMessage) and m.text] == [buttons.text]
+
+
+def test_after_a_text_written_with_a_search_the_triage_is_told_not_to_repeat_it(monkeypatch):
+    search = AIMessage("Cerco il modulo per il certificato.", tool_calls=find_call().tool_calls)
+    model = ScriptedModel(search, AIMessage("Eccolo nelle card."))
+
+    run(monkeypatch, model, [LAUREA, TASSE])
+
+    assert model.seen[0][-1].content != ALREADY_SAID
+    assert model.seen[-1][-1].content == ALREADY_SAID
 
 
 def test_without_categories_no_cards_are_shown(monkeypatch):

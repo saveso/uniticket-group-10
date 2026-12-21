@@ -14,6 +14,10 @@ logger = logging.getLogger(__name__)
 ENDS_TURN = {"suggest_follow_up_suggestions"}
 ASK_FOR_TEXT = ("Your answer shows nothing to the user. Write now your reply to the user, in their language: in a "
                 "few words, what you did and what is still missing, if anything. Do not call tools.")
+# Il testo scritto insieme ai tool arriva subito all'utente: dopo i tool il modello lo riscriveva quasi uguale.
+ALREADY_SAID = ("In this turn you already wrote a text to the user, above, and they have read it. Do not repeat it: go "
+                "on from it with only what is new, such as what is still missing or a tool that failed, or write "
+                "nothing if there is nothing to add.")
 FALLBACK = ("Non sono riuscito a scriverti una risposta. Controlla la pagina e, se serve, riscrivimi il messaggio.\n\n"
             "I couldn't write you an answer. Check the page and, if needed, write me your message again.")
 

@@ -17,7 +17,7 @@ from ..forms.progress import document_note, form_progress, status_text
 from ..guardrail.node import HideStopped
 from ..guardrail.output import CheckAnswer, OutputGuard
 from ..tools.form_filler import form_filler_tools
-from .answer import ENDS_TURN, AnswerWithText
+from .answer import ALREADY_SAID, ENDS_TURN, AnswerWithText, said_something
 
 logger = logging.getLogger(__name__)
 
@@ -181,7 +181,8 @@ class ShowProgress(AgentMiddleware):
         user = getattr(request.runtime.context, "user", None)
         memory = memory_note(schema, values, user, remembered_in_turn(request.messages)) if user else ""
         whose = document_note(request.state.get("document"), user.first_name, user.last_name) if user else ""
-        note = SystemMessage(content="\n\n".join(part for part in (status, whose, memory) if part))
+        already = ALREADY_SAID if said_something(request.messages) else ""
+        note = SystemMessage(content="\n\n".join(part for part in (status, whose, memory, already) if part))
         return await handler(request.override(messages=[*request.messages, note]))
 
     @staticmethod
