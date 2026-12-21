@@ -2,6 +2,7 @@ import asyncio
 import json
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
@@ -63,6 +64,22 @@ def run(monkeypatch, model, found):
 
 def tool_results(messages):
     return [(message.name, json.loads(message.content)) for message in messages if isinstance(message, ToolMessage)]
+
+
+def test_the_agents_are_told_which_form_is_open():
+    client = AsyncMock(spec=UniTicketAPI)
+    client.get_ticket_categories.return_value = [LAUREA, TASSE]
+    user = UserContext(first_name="Ciccio", last_name="Pasticcio", email="ciccio@unical.it", identifier=676767,
+                       is_employee=False)
+
+    def open_form(category_id):
+        return asyncio.run(graph.open_form(ConversationContext(uniticket=client, user=user, category_id=category_id)))
+
+    assert open_form(2) == LAUREA
+    assert open_form(None) is None
+    # se il catalogo non risponde gli agenti vanno avanti senza saperlo
+    client.get_ticket_categories.side_effect = httpx.ConnectError("giù")
+    assert open_form(2) is None
 
 
 def test_graph_config_schema_is_json_schema_compatible():

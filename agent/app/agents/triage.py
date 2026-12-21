@@ -65,6 +65,10 @@ Se l'utente dice che le categorie mostrate non sono quelle giuste:
   chiedigli cosa succede o cosa gli serve, con una sola domanda.
 
 Se c'è un modulo aperto e l'utente vuole tornare a compilarlo, chiama form_filling_handoff.
+Non puoi aprire i moduli: li apre l'utente cliccando sulle card. Il modulo aperto è quello scritto in
+#Modulo aperto nella pagina#, che non è per forza quello che hai consigliato. Se l'utente ne chiede un altro, digli
+quale modulo è aperto e di cliccare sulla card di quello che vuole; se quella card non gli è stata mostrata, cercalo
+con find_ticket_categories.
 
 Nomina solo le categorie restituite da find_ticket_categories: non inventare servizi, permessi o URL.
 
