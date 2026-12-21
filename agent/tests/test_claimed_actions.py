@@ -42,6 +42,9 @@ def test_what_counts_as_saying_it_filled_the_form(text, said):
     ("Ho anche allegato il file al campo \"Autocertificazione degli esami sostenuti\".", True),
     ("I have also attached the document.", True),
     ("Non l'ho allegato: puoi farlo dalla pagina.", False),
+    # il "non" più lontano da "ho": scambiati per un "ho allegato", facevano riscrivere una risposta vera
+    ("È di un'altra persona, quindi non lo ho allegato.", False),
+    ("Non ho usato i suoi dati né l'ho allegato.", False),
     ("Ho un allegato da chiederti: il programma degli esami.", False),
     ("Ho il documento allegato alla chat, ma non è quello giusto.", False),
 ])
@@ -80,6 +83,13 @@ def test_an_answer_that_goes_on_with_tools_is_not_judged_yet():
     assert unbacked_claims(TURN, AIMessage("Ho compilato il nome.", tool_calls=[call]), EMPTY) == []
 
 
+def test_an_answer_that_ends_the_turn_with_reply_buttons_is_judged():
+    # i pulsanti chiudono il turno: "ho inserito… e allegato" con i soli pulsanti era passato senza controllo
+    buttons = {"name": "suggest_follow_up_suggestions", "args": {"suggestions": []}, "id": "b1"}
+    answer = AIMessage("Ho inserito il nome e ho allegato il file.", tool_calls=[buttons])
+    assert unbacked_claims(TURN, answer, EMPTY) == ["set_field", "attach_document"]
+
+
 def run(first, second, state):
     seen = []
 
@@ -100,6 +110,14 @@ def test_the_model_is_told_once_and_its_new_answer_takes_the_place_of_the_claim(
     assert len(seen) == 2 and seen[1].messages[-2] is CLAIM
     note = seen[1].messages[-1]
     assert isinstance(note, SystemMessage) and "did not call set_field" in note.content
+
+
+def test_the_claim_is_shown_again_without_its_reply_buttons():
+    buttons = {"name": "suggest_follow_up_suggestions", "args": {"suggestions": []}, "id": "b1"}
+    claim = AIMessage(CLAIM.text, tool_calls=[buttons])
+    response, seen = run(claim, AIMessage("Mi dici il tuo nome?"), {"form_schema": SCHEMA, "form_fields": {}})
+    shown = seen[1].messages[-2]
+    assert shown.text == CLAIM.text and shown.tool_calls == []
 
 
 def test_a_true_answer_passes_untouched():

@@ -17,7 +17,7 @@ from ..forms.progress import document_note, form_progress, status_text
 from ..guardrail.node import HideStopped
 from ..guardrail.output import CheckAnswer, OutputGuard
 from ..tools.form_filler import form_filler_tools
-from .answer import AnswerWithText
+from .answer import ENDS_TURN, AnswerWithText
 
 logger = logging.getLogger(__name__)
 
@@ -210,9 +210,13 @@ CLAIM_NOT_DONE = ("You wrote that you {done}, but in this turn you did not call 
 DONE = {"set_field": "filled fields", "attach_document": "attached the document"}
 
 
+# "non ho", "non l'ho", "non lo ho", "né l'ho": quello che viene prima di "ho" in una frase negativa
+NEGATED = re.compile(r"\b(?:non|né)\s+(?:l['’]|(?:lo|la|li|le|ne|gli)\s+)?$", re.IGNORECASE)
+
+
 def claims(text: str, pattern: re.Pattern) -> bool:
-    """Se il testo dice di aver fatto la cosa: "non ho compilato" o "non l'ho allegato" non contano."""
-    return any("non " not in text[max(0, match.start() - 6):match.start()].lower() for match in pattern.finditer(text))
+    """Se il testo dice di aver fatto la cosa: "non ho compilato", "non lo ho allegato" o "né l'ho allegato" non contano."""
+    return any(not NEGATED.search(text[max(0, match.start() - 12):match.start()]) for match in pattern.finditer(text))
 
 
 def called_in_turn(messages: list[AnyMessage]) -> set[str]:
@@ -231,7 +235,8 @@ def unbacked_claims(messages: list[AnyMessage], answer: AIMessage, progress) -> 
 
     Contano solo se il modulo ha ancora qualcosa da fare: a modulo completo "ho compilato tutto" è vero.
     """
-    if answer.tool_calls:  # la risposta va avanti con i tool: giudichiamo solo quella che chiude il turno
+    # la risposta va avanti con i tool: giudichiamo solo quella che chiude il turno, anche con i pulsanti di risposta
+    if any(call["name"] not in ENDS_TURN for call in answer.tool_calls):
         return []
     pending = {"set_field": bool(progress.to_ask or progress.to_confirm),
                "attach_document": any(item["type"] == "file" for item in progress.on_the_page)}
@@ -260,7 +265,9 @@ class CheckClaims(AgentMiddleware):
         logger.warning("La risposta dice di aver usato %s senza chiamarli: glielo diciamo", missing)
         note = SystemMessage(content=CLAIM_NOT_DONE.format(done=" and ".join(DONE[tool] for tool in missing),
                                                            tools=" and ".join(missing)))
-        return await handler(request.override(messages=[*request.messages, answer, note]))
+        # i pulsanti della risposta non partono: una chiamata a un tool senza il suo risultato il provider la rifiuta
+        shown = AIMessage(content=answer.text) if answer.tool_calls else answer
+        return await handler(request.override(messages=[*request.messages, shown, note]))
 
 
 def create_form_filler_agent(model: BaseChatModel, output_guard: OutputGuard):

@@ -117,10 +117,12 @@ The code in `app/forms/` does not depend on LangGraph: [values.py](../app/forms/
 ### Saying it filled the form is not filling it
 
 The model sometimes writes "I filled in the form" with the list of values but calls no `set_field`, and nothing is
-in the form. [CheckClaims](../app/agents/form_filler.py) looks at the answer that ends the turn: if it says it filled
-fields or attached the document, the form still has something to do and the matching tool was not called in this turn,
-the model gets its answer back with a note, once, and its new answer, with the tool calls, takes the place of the
-first. With `OUTPUT_GUARD=block` the user never sees the wrong sentence; with `log` it was already streamed.
+in the form. [CheckClaims](../app/agents/form_filler.py) looks at the answer that ends the turn, also when it calls
+only the reply buttons: if it says it filled fields or attached the document, the form still has something to do and
+the matching tool was not called in this turn, the model gets its answer back with a note, once, and its new answer,
+with the tool calls, takes the place of the first. A negative sentence ("non l'ho allegato", "non lo ho allegato",
+"né l'ho allegato") is not a claim. With `OUTPUT_GUARD=block` the user never sees the wrong sentence; with `log` it
+was already streamed.
 
 ## A document as a source of data
 
