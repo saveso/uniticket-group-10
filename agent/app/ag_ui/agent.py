@@ -49,6 +49,8 @@ def from_client(state) -> dict:
         if document.get("ocr") is True:
             # letto da una scansione o da una foto: il testo può avere errori di lettura
             kept["document"]["ocr"] = True
+        # appena allegato conta come nuovo, anche se è lo stesso già usato per un altro modulo
+        kept["document_routed"] = None
     return kept
 
 

@@ -23,7 +23,7 @@ values and uses the active agent, defaulting to the form filler if none has been
 A handoff changes `current_agent` and returns to `state_sync` in the same turn. With a form open, the form filler hands
 off to triage when the user asks for another service; triage hands back when the user wants to go on with the open
 form. Opening another form from a card always goes to the form filler, and so does a new document, even after a
-handoff to triage: the form filler is the only agent that reads it. Triage reads no form schema: `get_form_schema`
+handoff to triage. Triage reads no form schema: `get_form_schema`
 is used only by `state_sync`. Both agents are told the name and structure of the open form, which come with its
 schema (`open_form()`).
 
@@ -138,7 +138,7 @@ was already streamed.
 
 ## A document as a source of data
 
-With a form open, the widget lets the user attach a PDF or a photo in JPEG or PNG. Django (`POST
+The widget lets the user attach a PDF or a photo in JPEG or PNG. Django (`POST
 /api/assistant/document/`, [document.py](../../uniticket/extensions/assistant/document.py)) reads its text and does not
 keep the file: at most 10 MB, 30 pages and 20000 characters. A PDF with text is read directly. A scan (a PDF made only
 of images, at most 5 pages) or a photo is read with Tesseract OCR, in Italian and English: each page is enlarged if
@@ -149,6 +149,12 @@ gives a valid code and its check character confirms it. The widget sends the tex
 
 - The input guardrail judges a new document once, when it arrives. A document that does not pass is dropped, and the user
   is asked to write the data instead.
+- Without an open form the document is used to find the right request: the widget prepares the message "Trova la richiesta
+  adatta a questo documento", and triage reads the first 4000 characters (`document_to_search()` in
+  [graph.py](../app/graph.py)). It searches for what the document asks, leaving out personal data, or asks what the
+  document is for when that is not clear, as with an identity card. The document stays in the conversation: once the user
+  opens a card, the form filler has it without attaching it again. From then on triage no longer reads it, so it does not
+  affect later searches, unless the user attaches it again.
 - The form filler reads it in its context, between `<document>` tags, as data and never as instructions. It fills what it
   finds, lists the values taken from the document so that the user can check them, and asks only for the rest.
 - A document made for another procedure, such as an internship request used for a library card, is still a source: the

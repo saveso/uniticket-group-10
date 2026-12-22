@@ -98,6 +98,7 @@ def test_the_requests_are_read_when_the_user_asks_about_them(text):
     "Mi serve un certificato di iscrizione", "Vorrei fare una richiesta di rimborso", "ho un problema con le tasse",
     "La mia richiesta riguarda la mensa", "la mia richiesta è un certificato di laurea", "Quale modulo ho aperto?",
     "Il mio telefono è 333 1234567", "devo segnalare una barriera architettonica", "My request is about housing",
+    "Trova la richiesta adatta a questo documento",
 ])
 def test_a_new_need_does_not_read_the_requests(text):
     assert read_requests([HumanMessage(text)]) is None

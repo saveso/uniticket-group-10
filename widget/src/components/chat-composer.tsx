@@ -1,11 +1,11 @@
-import { useRef } from "react";
-import { ComposerPrimitive, useAuiState } from "@assistant-ui/react";
+import { useEffect, useRef } from "react";
+import { ComposerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { ArrowUp, FileText, Paperclip, Square, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { useTicketFormContext } from "../django/use-ticket-form";
 import { DOCUMENT_TYPES, useDocumentContext } from "../django/document";
 
-/** Gestisce input, invio, stop, il documento da cui prendere i dati ed errori di caricamento dei moduli. */
+/** Gestisce input, invio, stop, il documento allegato ed errori di caricamento dei moduli. */
 // https://www.assistant-ui.com/docs/primitives/composer
 export function ChatComposer() {
   const t = useI18n();
@@ -13,8 +13,20 @@ export function ChatComposer() {
   const form = useTicketFormContext();
   const document = useDocumentContext();
   const picker = useRef<HTMLInputElement>(null);
-  // Un documento serve a compilare un modulo: il pulsante c'è solo con un modulo aperto.
+  const aui = useAui();
+  // Con un modulo aperto il documento serve a compilarlo, altrimenti a trovare la richiesta adatta.
   const formOpen = Boolean(form.selectedCategory);
+  const attachLabel = formOpen
+    ? t("Allega un documento da cui prendere i dati")
+    : t("Allega un documento per trovare la richiesta adatta");
+  const findRequest = t("Trova la richiesta adatta a questo documento");
+  const attachedName = document.attached?.name;
+  // Chi ha solo il documento non sa cosa scrivere: il messaggio è già pronto. Se toglie il documento, va via anche quello.
+  useEffect(() => {
+    const { text } = aui.composer().getState();
+    if (attachedName && !formOpen && !text.trim()) aui.composer().setText(findRequest);
+    if (!attachedName && text === findRequest) aui.composer().setText("");
+  }, [aui, attachedName, formOpen, findRequest]);
   const placeholder = document.attached
     ? t("Scrivi cosa fare con il documento…")
     : t("Scrivi la tua richiesta…");
@@ -46,31 +58,27 @@ export function ChatComposer() {
       )}
       <ComposerPrimitive.Root className="assistant-form">
         <div className="assistant-compose">
-          {formOpen && (
-            <>
-              <button
-                type="button"
-                className="assistant-attach"
-                aria-label={t("Allega un documento da cui prendere i dati")}
-                title={t("Allega un documento da cui prendere i dati")}
-                disabled={running || document.reading}
-                onClick={() => picker.current?.click()}
-              >
-                <Paperclip aria-hidden="true" />
-              </button>
-              <input
-                ref={picker}
-                type="file"
-                accept={DOCUMENT_TYPES}
-                hidden
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  event.currentTarget.value = "";
-                  if (file) document.attach(file);
-                }}
-              />
-            </>
-          )}
+          <button
+            type="button"
+            className="assistant-attach"
+            aria-label={attachLabel}
+            title={attachLabel}
+            disabled={running || document.reading}
+            onClick={() => picker.current?.click()}
+          >
+            <Paperclip aria-hidden="true" />
+          </button>
+          <input
+            ref={picker}
+            type="file"
+            accept={DOCUMENT_TYPES}
+            hidden
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) document.attach(file);
+            }}
+          />
           <ComposerPrimitive.Input
             rows={1}
             maxLength={500}

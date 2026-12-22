@@ -21,6 +21,8 @@ le regole di lavoro del team (revisioni, Jira, formato delle pull request) qui n
   quelle trovate. Quando la domanda non basta, l'assistente chiede.
 - **Compila il modulo.** Riempie i campi nella pagina mentre si parla, anche tutti in un solo messaggio, e controlla i
   valori con le regole del modulo.
+- **Parte da un documento.** Chi ha già un modulo o una lettera ma non sa quale richiesta gli serve può allegarlo
+  all'inizio della chat: l'assistente cerca la richiesta adatta e poi lo usa per compilarla.
 - **Legge un documento.** Dal widget si può dare un PDF, una scansione (fino a 5 pagine) o una foto JPEG o PNG: le
   scansioni e le foto le legge Tesseract. L'assistente prende i dati che servono e chiede di controllarli.
 - **Allega il documento.** Se il documento è il file che il modulo chiede, lo mette nel campo allegato. Se uniTicket

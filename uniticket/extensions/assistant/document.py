@@ -1,7 +1,7 @@
-"""Il testo di un documento che l'utente dà all'assistente per compilare un modulo.
+"""Il testo di un documento che l'utente dà all'assistente per trovare la richiesta adatta o compilare un modulo.
 
 Il file si legge e si butta: non si salva da nessuna parte e non diventa un allegato del ticket. Torna solo il
-testo, che il widget manda all'agente come dato del modulo, non come messaggio.
+testo, che il widget manda all'agente come dato, non come messaggio.
 
 Un PDF con testo si legge direttamente. Una scansione (un PDF fatto solo di immagini) o una foto in JPEG o PNG si
 legge con l'OCR di Tesseract, in italiano e in inglese: in quel caso la risposta lo dice (`ocr: true`), perché il
