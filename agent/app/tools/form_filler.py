@@ -15,7 +15,7 @@ from ..client.api import FormSchema
 from ..client.context import ConversationContext
 from ..forms.memory import MEMORY_KEYS
 from ..forms.values import as_text, asks_fiscal_code, field_value, fiscal_code, is_empty, valid_fiscal_code
-from .shared import SHARED_TOOLS
+from .shared import SHARED_TOOLS, hand_off
 
 
 async def open_form_schema(runtime: ToolRuntime[ConversationContext]) -> FormSchema:
@@ -143,21 +143,7 @@ async def triage_handoff(runtime: ToolRuntime[ConversationContext]):
     """
     Passa all'agente di triage per cercare un nuovo form.
     """
-    last_ai_message = runtime.state["messages"][-1]
-
-    transfer_message = ToolMessage(
-        content="Transferred to triage agent",
-        tool_call_id=runtime.tool_call_id,
-    )
-
-    return Command(
-        goto="state_sync",
-        update={
-            "current_agent" : "triage_agent",
-            "messages": [last_ai_message, transfer_message],
-        },
-        graph=Command.PARENT,
-    )
+    return hand_off(runtime, "triage_agent", "Transferred to triage agent")
 
 
 # "Non allegarlo", "lo allego io", "don't attach it": l'utente non vuole che il documento finisca nel modulo.

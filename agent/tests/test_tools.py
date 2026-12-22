@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, Mock
 import httpx
 import pytest
 from types import SimpleNamespace
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
@@ -700,6 +700,24 @@ def test_triage_handoff_updates_current_agent_without_category():
 
     assert isinstance(result, Command)
     assert result.update["current_agent"] == "triage_agent"
+
+
+def test_a_handoff_keeps_the_turn_and_drops_the_calls_left_without_a_result():
+    def call(name, call_id):
+        return {"name": name, "args": {}, "id": call_id, "type": "tool_call"}
+
+    old, question = AIMessage("Ciao", id="a0"), HumanMessage("no, mi serve altro", id="h1")
+    wrote = AIMessage("Scrivo il telefono.", id="a1", tool_calls=[call("set_field", "c1")])
+    written = ToolMessage("{}", tool_call_id="c1", id="t1")
+    last = AIMessage("", id="a2", tool_calls=[call("set_field", "c2"), call("triage_handoff", "c3")])
+    runtime = SimpleNamespace(state={"messages": [old, question, wrote, written, last]}, tool_call_id="c3")
+
+    saved = asyncio.run(form_filler.triage_handoff.coroutine(runtime)).update["messages"]
+
+    assert [message.id for message in saved[:3]] == ["a1", "t1", "a2"]
+    assert [item["id"] for item in saved[2].tool_calls] == ["c3"]
+    assert saved[3].tool_call_id == "c3"
+    assert len(last.tool_calls) == 2  # il messaggio dell'agente non si tocca
 
 
 def decided(action, *ids):

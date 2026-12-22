@@ -5,17 +5,15 @@ from asyncio import to_thread
 from typing import Annotated, Any
 
 import httpx
-from langchain_core.messages import ToolMessage
 from langchain_core.tools import ToolException, tool
 from langgraph.prebuilt import ToolRuntime
-from langgraph.types import Command
 from pydantic import Field
 
 from ..client.context import ConversationContext
 from ..conversation import questions_asked
 from ..decision import decide_with, stop_asking
 from ..decision.jev import jev
-from .shared import SHARED_TOOLS
+from .shared import SHARED_TOOLS, hand_off
 
 
 logger = logging.getLogger(__name__)
@@ -118,21 +116,7 @@ async def form_filling_handoff(runtime: ToolRuntime[ConversationContext]):
     if runtime.context.category_id is None:
         return "Handoff failed: no form has been selected."
 
-    last_ai_message = runtime.state["messages"][-1]
-
-    transfer_message = ToolMessage(
-        content="Transferred to form filling agent",
-        tool_call_id=runtime.tool_call_id,
-    )
-
-    return Command(
-        goto="state_sync",
-        update={
-            "current_agent" : "form_filler_agent",
-            "messages": [last_ai_message, transfer_message],
-        },
-        graph=Command.PARENT,
-    )
+    return hand_off(runtime, "form_filler_agent", "Transferred to form filling agent")
 
 
 # Come in shared.py: un ToolException diventa il risultato del tool, invece di chiudere il turno con un errore.

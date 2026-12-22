@@ -5,7 +5,10 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from langchain_core.callbacks import adispatch_custom_event
+from langchain_core.messages import HumanMessage, ToolMessage
 from langchain_core.tools import ToolException, tool
+from langgraph.prebuilt import ToolRuntime
+from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field
 from tavily import AsyncTavilyClient
 
@@ -96,6 +99,25 @@ async def suggest_follow_up_suggestions(suggestions: list[FollowUpSuggestion]):
             "Continue without reply buttons.") from exc
 
     return True
+
+
+def hand_off(runtime: ToolRuntime, agent: str, done: str) -> Command:
+    """Passa il turno all'altro agente, con tutto quello che questo ha scritto e fatto dopo l'ultimo messaggio dell'utente.
+
+    Il nodo dell'agente si ferma qui e non restituisce i suoi messaggi: senza, dalla conversazione sparirebbero i testi
+    e le card già mostrati. Quelli che il grafo ha già hanno lo stesso id e non si ripetono. Dell'ultimo messaggio
+    resta solo la chiamata del passaggio: le altre fatte insieme non avranno un risultato, e una chiamata senza
+    risultato il provider la rifiuta a ogni messaggio dopo.
+    """
+    messages = runtime.state["messages"]
+    start = max((i + 1 for i, message in enumerate(messages) if isinstance(message, HumanMessage)), default=0)
+    *before, last = messages[start:]
+    last = last.model_copy(update={"tool_calls": [call for call in last.tool_calls
+                                                  if call["id"] == runtime.tool_call_id]})
+    return Command(goto="state_sync", graph=Command.PARENT, update={
+        "current_agent": agent,
+        "messages": [*before, last, ToolMessage(content=done, tool_call_id=runtime.tool_call_id)],
+    })
 
 
 # Con LangGraph 1.x il ToolNode rilancia ogni errore di un tool tranne gli argomenti sbagliati, e la risposta
