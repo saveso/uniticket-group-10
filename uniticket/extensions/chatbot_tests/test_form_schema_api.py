@@ -52,6 +52,7 @@ class FormSchemaAPITests(TestCase):
         self.assertTrue(response["Content-Type"].startswith("application/json"))
         schema = response.json()
         self.assertEqual((schema["category_id"], schema["module_id"]), (self.category.pk, self.module.pk))
+        self.assertEqual((schema["name"], schema["structure_name"]), ("Assistenza Wi-Fi", "Schema API"))
         subject, description, email, notes, location = schema["fields"]
         self.assertEqual([field["type"] for field in schema["fields"]], ["text", "text", "email", "text", "choice"])
         self.assertTrue(email["required"])

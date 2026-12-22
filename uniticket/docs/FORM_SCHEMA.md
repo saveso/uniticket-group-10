@@ -44,12 +44,12 @@ La vista usa sessione e token originali, come catalogo e ricerca. `available_cat
 | `404` | ID non valido, categoria non accessibile nella chat o modulo attivo assente |
 | `409` | Più moduli attivi: non è possibile scegliere un modulo univoco |
 
-Si applicano i criteri di lettura del catalogo. I limiti per creare una richiesta restano nella logica originale di UniTicket. Questo endpoint non crea ticket e non aggiunge regole di validazione dei campi.
+Si applicano i criteri di lettura del catalogo. I limiti per creare una richiesta restano nella logica originale di UniTicket. La vista aggiunge allo schema `name` e `structure_name`, il nome della tipologia e la struttura che la offre: dicono all'agente quale modulo è aperto. Questo endpoint non crea ticket e non aggiunge regole di validazione dei campi.
 
 ## Formato
 
 ```json
-{"category_id": 42, "module_id": 15, "fields": [
+{"category_id": 42, "module_id": 15, "name": "Assistenza Wi-Fi", "structure_name": "Area ICT", "fields": [
   {"id": "codice", "label": "Codice", "type": "text", "required": true, "initial_value": null,
    "constraints": {"max_length": 7, "validators": [
      {"name": "RegexValidator", "message": "Inserisci un valore valido.", "pattern": "^[A-Z]+$",

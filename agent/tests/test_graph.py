@@ -99,19 +99,10 @@ def test_when_the_cards_cannot_be_shown_the_assistant_still_answers(monkeypatch)
 
 
 def test_the_agents_are_told_which_form_is_open():
-    client = AsyncMock(spec=UniTicketAPI)
-    client.get_ticket_categories.return_value = [LAUREA, TASSE]
-    user = UserContext(first_name="Ciccio", last_name="Pasticcio", email="ciccio@unical.it", identifier=676767,
-                       is_employee=False)
-
-    def open_form(category_id):
-        return asyncio.run(graph.open_form(ConversationContext(uniticket=client, user=user, category_id=category_id)))
-
-    assert open_form(2) == LAUREA
-    assert open_form(None) is None
-    # se il catalogo non risponde gli agenti vanno avanti senza saperlo
-    client.get_ticket_categories.side_effect = httpx.ConnectError("giù")
-    assert open_form(2) is None
+    assert graph.open_form({"name": "Certificato di laurea", "structure_name": "DiBEST", "fields": []}) == (
+        "«Certificato di laurea» (DiBEST)")
+    # nessun modulo aperto, oppure schema non letto: gli agenti vanno avanti senza saperlo
+    assert graph.open_form(None) == graph.open_form({"error": "non raggiungibile", "status": 503}) == ""
 
 
 def test_graph_config_schema_is_json_schema_compatible():

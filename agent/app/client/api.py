@@ -32,6 +32,9 @@ class FormField(BaseModel):
 class FormSchema(BaseModel):
     category_id: int = Field(gt=0, strict=True)
     module_id: int = Field(gt=0, strict=True)
+    # il nome della tipologia e la struttura che la offre
+    name: str = ""
+    structure_name: str = ""
     fields: list[FormField]
 
 

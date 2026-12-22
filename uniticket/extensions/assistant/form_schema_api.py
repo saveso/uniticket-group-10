@@ -31,4 +31,5 @@ class CategoryFormSchemaView(APIView):
             return Response({"detail": "La categoria ha più moduli attivi."}, status=409)
         form = module.get_form(show_conditions=True, current_user=request.user)
         schema = build_form_schema(form, category_id=category.pk, module_id=module.pk)
-        return Response(schema)
+        # il nome e la struttura dicono all'agente quale modulo è aperto, senza leggere tutto il catalogo
+        return Response({**schema, "name": category.name, "structure_name": category.organizational_structure.name})

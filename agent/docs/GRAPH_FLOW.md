@@ -24,8 +24,12 @@ A handoff changes `current_agent` and returns to `state_sync` in the same turn. 
 off to triage when the user asks for another service; triage hands back when the user wants to go on with the open
 form. Opening another form from a card always goes to the form filler, and so does a new document, even after a
 handoff to triage: the form filler is the only agent that reads it. Triage reads no form schema: `get_form_schema`
-is used only by `state_sync`. Both agents are told the name and structure of the open form, read from the category
-list (`open_form()`): the schema does not have them.
+is used only by `state_sync`. Both agents are told the name and structure of the open form, which come with its
+schema (`open_form()`).
+
+The agent that hands off passes on everything it wrote and did in the turn (`hand_off()` in
+[shared.py](../app/tools/shared.py)), so texts and cards already shown stay in the conversation. Of its last message only
+the handoff call is kept: calls made together with it get no result, and a provider refuses a call without one.
 
 ## Input guardrail
 
