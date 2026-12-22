@@ -29,7 +29,8 @@ export const TicketSuggestions: ToolCallMessagePartComponent = (props) => {
   return result && !props.isError ? (
     <TicketResults tickets={result.tickets} />
   ) : (
-    <ToolFallback {...props} />
+    // un risultato senza card è un errore: uniTicket non ha risposto
+    <ToolFallback {...props} isError={Boolean(props.isError) || props.result !== undefined} />
   );
 };
 

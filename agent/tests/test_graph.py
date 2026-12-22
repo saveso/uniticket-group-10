@@ -49,11 +49,13 @@ def fake_decision_model(monkeypatch):
     monkeypatch.setattr(tools, "decision_model", FirstCandidateModel())
 
 
-def run(monkeypatch, model, found):
+def run(monkeypatch, model, found, catalog_error=None):
     monkeypatch.setattr(graph, "llm", model)
     client = AsyncMock(spec=UniTicketAPI)
-    client.search_ticket_categories.return_value = found
+    # `found` può essere un errore: la ricerca non risponde
+    client.search_ticket_categories.side_effect = found if isinstance(found, Exception) else [found]
     client.get_ticket_categories.return_value = [LAUREA, TASSE]
+    client.get_ticket_categories.side_effect = catalog_error
     user = UserContext(first_name="Ciccio", last_name="Pasticcio", email="ciccio@unical.it",
                        identifier=676767, is_employee=False)
     state = asyncio.run(graph.create_graph().ainvoke(
@@ -65,6 +67,35 @@ def run(monkeypatch, model, found):
 
 def tool_results(messages):
     return [(message.name, json.loads(message.content)) for message in messages if isinstance(message, ToolMessage)]
+
+
+REQUEST = httpx.Request("GET", "http://uniticket/api/assistant/search/")
+
+
+@pytest.mark.parametrize("error", [
+    httpx.HTTPStatusError("503", request=REQUEST, response=httpx.Response(503, request=REQUEST)),
+    httpx.ReadTimeout("troppo lento"),
+    ValueError("risposta che non è JSON"),
+])
+def test_a_search_that_fails_does_not_end_the_turn_with_an_error(monkeypatch, error):
+    model = ScriptedModel(find_call(), AIMessage("La ricerca non funziona, riprova tra poco."))
+
+    messages = run(monkeypatch, model, error)
+
+    failed = model.seen[-1][-1]
+    assert (failed.name, failed.status) == ("find_ticket_categories", "error")
+    assert "di riprovare tra poco" in failed.text
+    assert messages[-1].text == "La ricerca non funziona, riprova tra poco."
+
+
+def test_when_the_cards_cannot_be_shown_the_assistant_still_answers(monkeypatch):
+    model = ScriptedModel(find_call(), AIMessage("Ti serve «Certificato di laurea», riprova tra poco."))
+
+    messages = run(monkeypatch, model, [LAUREA], catalog_error=httpx.ConnectError("giù"))
+
+    failed = model.seen[-1][-1]
+    assert (failed.name, failed.status) == ("suggest_tickets", "error")
+    assert messages[-1].text == "Ti serve «Certificato di laurea», riprova tra poco."
 
 
 def test_the_agents_are_told_which_form_is_open():

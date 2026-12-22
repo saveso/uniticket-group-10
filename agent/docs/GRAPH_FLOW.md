@@ -155,7 +155,8 @@ gives a valid code and its check character confirms it. The widget sends the tex
   form filler fills those with the user's own data, says in one sentence that the document is about another person, and
   never remembers their data. When the user's name is not in the document, `document_note()` in
   [progress.py](../app/forms/progress.py) tells the model so: alone, it did not always notice that a document was about
-  someone else. A document that names nobody, such as a transcript of exams, is used as usual.
+  someone else. The surname and one of the first names are enough: documents often leave out the others. A document that
+  names nobody, such as a transcript of exams, is used as usual.
 - If a value of the user in the document differs from the profile or the memory, such as another fiscal code, the form
   filler shows both and asks which is right.
 - A new document does not send the user to another form: if the user asked earlier for a form other than the open one,
@@ -205,3 +206,6 @@ Both agents have the tools in [shared.py](../app/tools/shared.py): `search_unica
 `suggest_follow_up_suggestions`. When one of them fails (no `TAVILY_API_KEY`, Tavily not answering, reply buttons
 not sent) it raises a `ToolException`. With `handle_tool_error` the error becomes the result of the tool instead
 of ending the turn: after a failed web search the model reads it and answers without the search.
+
+`find_ticket_categories` and `suggest_tickets` do the same when uniTicket does not answer: triage says that the search
+does not work now, or names the categories it found without their cards.

@@ -1,11 +1,12 @@
 """Tool per cercare e proporre le tipologie di richiesta."""
 
+import logging
 from asyncio import to_thread
 from typing import Annotated, Any
 
 import httpx
 from langchain_core.messages import ToolMessage
-from langchain_core.tools import tool
+from langchain_core.tools import ToolException, tool
 from langgraph.prebuilt import ToolRuntime
 from langgraph.types import Command
 from pydantic import Field
@@ -16,6 +17,8 @@ from ..decision import decide_with, stop_asking
 from ..decision.jev import jev
 from .shared import SHARED_TOOLS
 
+
+logger = logging.getLogger(__name__)
 
 decision_model = jev
 # Quello che l'assistente legge di una categoria decisa: URL e visibilità restano nel catalogo.
@@ -62,8 +65,13 @@ async def find_ticket_categories(
         excluded_category_ids: ID delle categorie da non considerare, per esempio quelle che l'utente ha già scartato.
     """
     # I candidati vanno a Jev nell'ordine della ricerca, senza passare dall'LLM.
-    candidates = await runtime.context.uniticket.search_ticket_categories(
-        query, excluded_category_ids=excluded_category_ids or None)
+    try:
+        candidates = await runtime.context.uniticket.search_ticket_categories(
+            query, excluded_category_ids=excluded_category_ids or None)
+    except (httpx.HTTPError, ValueError) as error:
+        logger.warning("La ricerca delle categorie non è riuscita", exc_info=True)
+        raise ToolException("La ricerca nel catalogo non ha risposto. Non riprovare adesso e non dire che il servizio "
+                            "non esiste: di' all'utente che la ricerca non funziona e di riprovare tra poco.") from error
     decision = await to_thread(decide_with, decision_model, query, candidates)
     # Dopo una domanda non se ne fa un'altra se resta più probabile che non ci sia nulla.
     decision = stop_asking(decision, questions_asked((runtime.state or {}).get("messages", [])))
@@ -84,7 +92,13 @@ async def suggest_tickets(
     the assistant never calls it. Ticket titles, structures, and URLs are loaded
     from the authorized catalog.
     """
-    categories = {category.id: category for category in await runtime.context.uniticket.get_ticket_categories()}
+    try:
+        catalog = await runtime.context.uniticket.get_ticket_categories()
+    except (httpx.HTTPError, ValueError) as error:
+        logger.warning("Il catalogo per le card non ha risposto", exc_info=True)
+        raise ToolException("Le card non si possono mostrare adesso. Di' all'utente quali categorie hai trovato, con il "
+                            "loro nome, e di riprovare tra poco per aprirle.") from error
+    categories = {category.id: category for category in catalog}
     return {"tickets": [
         {
             "category_id": categories[ticket_id].id,
@@ -120,6 +134,10 @@ async def form_filling_handoff(runtime: ToolRuntime[ConversationContext]):
         graph=Command.PARENT,
     )
 
+
+# Come in shared.py: un ToolException diventa il risultato del tool, invece di chiudere il turno con un errore.
+find_ticket_categories.handle_tool_error = True
+suggest_tickets.handle_tool_error = True
 
 # Il grafo chiama suggest_tickets per mostrare le schede. get_form_schema non è tra i tool: lo usa il nodo di
 # sincronizzazione per leggere lo schema del modulo aperto, e al triage non serve.
