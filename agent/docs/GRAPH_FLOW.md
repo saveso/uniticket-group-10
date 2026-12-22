@@ -22,8 +22,10 @@ Without an open form, `state_sync` selects triage. With an open form, it loads t
 values and uses the active agent, defaulting to the form filler if none has been selected yet.
 A handoff changes `current_agent` and returns to `state_sync` in the same turn. With a form open, the form filler hands
 off to triage when the user asks for another service; triage hands back when the user wants to go on with the open
-form. Opening another form from a card always goes to the form filler. Triage reads no form schema: `get_form_schema`
-is used only by `state_sync`.
+form. Opening another form from a card always goes to the form filler, and so does a new document, even after a
+handoff to triage: the form filler is the only agent that reads it. Triage reads no form schema: `get_form_schema`
+is used only by `state_sync`. Both agents are told the name and structure of the open form, read from the category
+list (`open_form()`): the schema does not have them.
 
 ## Input guardrail
 
@@ -73,6 +75,8 @@ call, that the user has read it: it goes on with only what is new, or writes not
 If the category search returns results to show, `propose` builds the `suggest_tickets` call for the cards.
 When the model's answer calls only the reply buttons, the turn ends after them: its text is already the reply. A hand-made
 graph ignores the tool's `return_direct`, and going back to the model made it write the same answer twice.
+Triage cannot open a form: the user does, by clicking a card. When the user asks for another form than the open one,
+triage says which form is open and asks them to click the card of the one they want.
 
 ```mermaid
 flowchart TD
@@ -145,8 +149,17 @@ gives a valid code and its check character confirms it. The widget sends the tex
   finds, lists the values taken from the document so that the user can check them, and asks only for the rest.
 - A document made for another procedure, such as an internship request used for a library card, is still a source: the
   user's data in it are still theirs. The form filler takes only the values that answer a field as they are, without
-  adapting data of the other procedure, and says in one sentence that the document is about something else. Data that
-  belong to someone else than the user are never used.
+  adapting data of the other procedure, and says in one sentence that the document is about something else.
+- Data of another person go only in the fields that ask about another person, such as a delegate, a guest or a tutor.
+  They never go in the fields about the user, not even if the user asks: the request is made in the user's name. The
+  form filler fills those with the user's own data, says in one sentence that the document is about another person, and
+  never remembers their data. When the user's name is not in the document, `document_note()` in
+  [progress.py](../app/forms/progress.py) tells the model so: alone, it did not always notice that a document was about
+  someone else. A document that names nobody, such as a transcript of exams, is used as usual.
+- If a value of the user in the document differs from the profile or the memory, such as another fiscal code, the form
+  filler shows both and asks which is right.
+- A new document does not send the user to another form: if the user asked earlier for a form other than the open one,
+  the form filler says which form is open and that it will use the document there, once the user opens it.
 - A text read with OCR comes with a note: it can have reading errors, above all in codes, numbers and names, so the
   form filler asks the user to check the values it took, and asks for a value that looks wrong or cut instead of
   guessing it.
