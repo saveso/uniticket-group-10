@@ -13,6 +13,9 @@ from collections.abc import Mapping
 from langchain_core.language_models import BaseChatModel
 
 TIMEOUT = 120
+# Quante volte riprovare quando il provider rifiuta, per esempio per troppe richieste (429): con le attese dell'SDK, che
+# raddoppiano da mezzo secondo a 8, sono circa 15 secondi. I 2 di default finivano in meno di 2.
+MAX_RETRIES = 5
 OPENROUTER = "https://openrouter.ai/api/v1"
 
 
@@ -36,6 +39,7 @@ def make_llm(env: Mapping[str, str] = os.environ) -> BaseChatModel:
             api_key=key,
             temperature=0,
             timeout=TIMEOUT,
+            max_retries=MAX_RETRIES,
             extra_body=request_body(env.get("LLM_PROVIDER", ""), env.get("LLM_REASONING", "")) or None,
         )
     from langchain_ollama import ChatOllama

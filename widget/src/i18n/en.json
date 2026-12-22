@@ -1,6 +1,6 @@
 {
   "Risposta interrotta. Puoi riprovare.": "Response interrupted. You can retry.",
-  "La ricerca non è riuscita. Riprova tra poco.": "The search failed. Please try again shortly.",
+  "Non riesco a rispondere in questo momento. Riprova tra poco.": "I can't answer right now. Please try again shortly.",
   "Il caricamento del modulo non è riuscito. Riprova.": "The form could not be loaded. Please try again.",
   "Mostra un’altra richiesta": ["Show another request", "Show %(count)s more requests"],
   "Aiuto alla compilazione": "Help filling out the form",

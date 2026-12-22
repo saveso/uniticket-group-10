@@ -1,6 +1,6 @@
 {
   "Risposta interrotta. Puoi riprovare.": "Risposta interrotta. Puoi riprovare.",
-  "La ricerca non è riuscita. Riprova tra poco.": "La ricerca non è riuscita. Riprova tra poco.",
+  "Non riesco a rispondere in questo momento. Riprova tra poco.": "Non riesco a rispondere in questo momento. Riprova tra poco.",
   "Il caricamento del modulo non è riuscito. Riprova.": "Il caricamento del modulo non è riuscito. Riprova.",
   "Mostra un’altra richiesta": ["Mostra un’altra richiesta", "Mostra altre %(count)s richieste"],
   "Aiuto alla compilazione": "Aiuto alla compilazione",

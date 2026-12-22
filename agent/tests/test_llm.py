@@ -1,7 +1,7 @@
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
 
-from app.llm import OPENROUTER, make_llm, request_body
+from app.llm import MAX_RETRIES, OPENROUTER, make_llm, request_body
 
 
 def test_without_key_uses_ollama():
@@ -23,6 +23,8 @@ def test_with_key_uses_openrouter():
     assert llm.openai_api_key.get_secret_value() == "chiave"
     assert llm.temperature == 0
     assert llm.extra_body is None
+    # un 429 passa di solito in qualche secondo: i 2 tentativi di default non bastavano
+    assert llm.root_async_client.max_retries == MAX_RETRIES > 2
 
 
 def test_provider_is_fixed_without_fallbacks():
