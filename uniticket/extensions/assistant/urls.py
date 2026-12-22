@@ -8,6 +8,7 @@ from .document import DocumentTextView
 from .memory import MemoryValueView, MemoryView
 
 from .search import CategorySearchView
+from .tickets import UserTicketDetailView, UserTicketsView
 from .form_schema_api import CategoryFormSchemaView
 from .form_validation_api import CategoryFormValidationView
 
@@ -19,6 +20,8 @@ urlpatterns = [
     path("api/assistant/categories/<int:category_id>/form-validation/", CategoryFormValidationView.as_view(), name="assistant_form_validation"),
     path("api/assistant/search/", CategorySearchView.as_view(), name="assistant_search"),
     path("api/assistant/document/", DocumentTextView.as_view(), name="assistant_document"),
+    path("api/assistant/tickets/", UserTicketsView.as_view(), name="assistant_tickets"),
+    path("api/assistant/tickets/<str:code>/", UserTicketDetailView.as_view(), name="assistant_ticket"),
     path("api/assistant/memory/", MemoryView.as_view(), name="assistant-memory"),
     path("api/assistant/memory/values/", MemoryValueView.as_view(), name="assistant-memory-values"),
     path("api/assistant/memory/values/<str:key>/", MemoryValueView.as_view(), name="assistant-memory-value"),
