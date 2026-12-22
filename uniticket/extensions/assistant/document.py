@@ -43,6 +43,9 @@ MAX_OCR_PAGES = 5
 OCR_LANGUAGES = "ita+eng"
 # 300 punti per pollice: la risoluzione per cui Tesseract è fatto.
 OCR_DPI = 300
+# Il lato lungo di un A3 a quella risoluzione, in pixel. Molte app salvano una foto come una pagina larga un metro: a 300
+# punti per pollice sarebbe enorme, quindi una pagina più grande di un A3 si legge a una risoluzione più bassa.
+MAX_PAGE_SIDE = 4961
 OCR_SECONDS = 60
 # Una foto più piccola di così ha lettere troppo piccole per Tesseract: si ingrandisce. Più grande di così si rifiuta.
 MIN_IMAGE_SIDE = 2000
@@ -175,16 +178,20 @@ def image_text(content: bytes) -> str:
     return tesseract(png(prepare(image)))
 
 
-def scan_text(content: bytes, pages: int) -> str:
-    """Il testo di un PDF fatto di immagini: ogni pagina diventa un'immagine e la legge Tesseract."""
+def scan_text(content: bytes, pages: int, longest: float) -> str:
+    """Il testo di un PDF fatto di immagini: ogni pagina diventa un'immagine e la legge Tesseract.
+
+    `longest` è il lato più lungo delle pagine, in punti (72 per pollice).
+    """
     if pages > MAX_OCR_PAGES:
         raise Unreadable(413, f"Il PDF è una scansione di {pages} pagine: ne leggo al massimo {MAX_OCR_PAGES}. "
                               "Manda solo le pagine che servono.")
+    dpi = min(OCR_DPI, MAX_PAGE_SIDE * 72 / max(longest, 1))
     with tempfile.TemporaryDirectory(prefix="assistant-ocr-") as folder:
         source = Path(folder) / "documento.pdf"
         source.write_bytes(content)
         try:
-            subprocess.run(["pdftoppm", "-r", str(OCR_DPI), "-gray", "-png", str(source), str(Path(folder) / "pagina")],
+            subprocess.run(["pdftoppm", "-r", str(dpi), "-gray", "-png", str(source), str(Path(folder) / "pagina")],
                            capture_output=True, timeout=OCR_SECONDS, check=True)
         except (FileNotFoundError, subprocess.SubprocessError) as error:
             logger.warning("pdftoppm non ha trasformato il PDF in immagini", exc_info=True)
@@ -207,12 +214,13 @@ def pdf_text(content: bytes) -> tuple[str, int, bool]:
         if pages > MAX_PAGES:
             raise Unreadable(413, f"Il PDF ha troppe pagine: al massimo {MAX_PAGES}.")
         text = clean("\n\n".join(page.extract_text() or "" for page in reader.pages))
+        longest = max((float(max(page.mediabox.width, page.mediabox.height)) for page in reader.pages), default=0)
     except (PdfReadError, ValueError, KeyError, TypeError) as error:
         logger.warning("PDF non leggibile", exc_info=True)
         raise Unreadable(422, "Non riesco a leggere questo PDF.") from error
     if len(text) >= MIN_CHARS:
         return text, pages, False
-    return clean(scan_text(content, pages)), pages, True
+    return clean(scan_text(content, pages, longest)), pages, True
 
 
 def read(content: bytes) -> tuple[str, int, bool]:

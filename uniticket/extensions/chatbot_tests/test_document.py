@@ -119,6 +119,16 @@ class DocumentTextTests(TestCase):
         self.assertIn("prof. Aldo Ferri", response.json()["text"])
         self.assertEqual(response.json()["text"].count("07/01/2027"), 2)
 
+    def test_a_phone_photo_saved_as_a_huge_pdf_page_is_read(self):
+        # molte app salvano la foto con un punto per pixel: a 300 punti per pollice sarebbero 200 milioni di pixel
+        photo_page = io.BytesIO()
+        pictures(CONTRACT, dpi=350)[0].save(photo_page, "PDF", resolution=72)
+
+        response = self.send(photo_page.getvalue())
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertIn("prof. Aldo Ferri", response.json()["text"])
+
     def test_a_photo_in_jpeg_or_png_is_read_with_ocr(self):
         for kind, name in (("JPEG", "contratto.jpg"), ("PNG", "contratto.png")):
             response = self.send(photo(CONTRACT, kind), name=name)
