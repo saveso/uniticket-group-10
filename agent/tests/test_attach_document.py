@@ -119,3 +119,14 @@ def test_the_assistant_is_told_when_the_users_name_is_not_in_the_document():
     assert document_note(None, "Mario", "Rossi") == ""
     # senza il nome dell'utente non si può controllare
     assert document_note(maria, "", "") == ""
+
+
+@pytest.mark.parametrize("text, first, last, is_mine", [
+    ("Titolare: Anna D\u2019Agostino", "Anna", "D'Agostino", True),  # l'apostrofo curvo di Word
+    ("Titolare: Maria Greco", "Maria Rosaria", "Greco", True),  # uno solo dei nomi
+    ("Titolare: Luca Greco", "Maria Rosaria", "Greco", False),  # un parente: stesso cognome, altro nome
+    ("Titolare: Maria De Rosa", "Maria", "De Luca", False),  # stesso nome, e solo un pezzo del cognome
+    ("Titolare: Greco", "", "Greco", True),  # un profilo senza nome: basta il cognome
+])
+def test_the_user_is_found_in_the_document_however_their_name_is_written(text, first, last, is_mine):
+    assert (document_note({"name": "d.pdf", "text": text}, first, last) == "") is is_mine

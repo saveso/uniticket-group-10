@@ -97,18 +97,25 @@ def status_text(progress: Progress, values: dict[str, Any], problems: list[str] 
 
 
 def words(text: str) -> set[str]:
-    """Le parole di un testo, minuscole e senza accenti: "ROSSÌ" e "rossi" sono la stessa."""
-    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().casefold()
-    return set(re.findall(r"[a-z]+", ascii_text))
+    """Le parole di un testo, minuscole e senza accenti: "ROSSÌ" e "rossi" sono la stessa.
+
+    Ogni altro carattere separa: "D'Agostino" ha le stesse parole con l'apostrofo dritto e con quello curvo di Word.
+    """
+    plain = "".join(char for char in unicodedata.normalize("NFKD", text) if not unicodedata.combining(char))
+    return set(re.findall(r"[a-z]+", plain.casefold()))
 
 
 def document_note(document: dict | None, first_name: str, last_name: str) -> str:
     """Se nel documento non c'è il nome dell'utente: da solo il modello a volte non nota che è di un'altra persona.
 
     Dice il fatto, non cosa fare: un documento del delegato va nei campi del delegato senza chiedere niente.
+    Bastano il cognome e uno dei nomi: chi si chiama Maria Rosaria nei documenti spesso è solo Maria.
     """
-    name = words(f"{first_name} {last_name}")
-    if not document or not name or name <= words(document.get("text", "")):
+    first, last = words(first_name), words(last_name)
+    if not document or not (first or last):
+        return ""
+    text = words(document.get("text", ""))
+    if last <= text and (not first or first & text):
         return ""
     # senza l'ultima frase, con un libretto che non nomina nessuno scriveva "non riporta il tuo nome, non è un problema"
     return (f"The user's name ({first_name} {last_name}) is not in the document «{document.get('name')}»: if the "
