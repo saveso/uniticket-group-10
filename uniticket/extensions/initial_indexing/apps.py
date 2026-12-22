@@ -28,19 +28,21 @@ def index_all(upsert, category_ids, retries=RETRIES, wait=RETRY_SECONDS) -> list
     ancora pronti. Restituisce quelle rimaste fuori."""
     pending = list(category_ids)
     for attempt in range(1, retries + 1):
-        failed = []
+        failed, cause = [], None
         for category_id in pending:
             try:
                 upsert(category_id)
-            except Exception:
+            except Exception as error:
                 failed.append(category_id)
+                cause = error  # di solito è la stessa per tutte: nel log basta l'ultima
         if not failed:
             return []
         pending = failed
         if attempt < retries:
-            logger.warning("Indicizzazione: %d categorie non riuscite, riprovo tra %d s", len(failed), wait)
+            logger.warning("Indicizzazione: %d categorie non riuscite, riprovo tra %d s (%r)", len(failed), wait, cause)
             time.sleep(wait)
-    logger.error("Indicizzazione: %d categorie non indicizzate dopo %d tentativi: %s", len(pending), retries, pending)
+    logger.error("Indicizzazione: %d categorie non indicizzate dopo %d tentativi: %s", len(pending), retries, pending,
+                 exc_info=cause)
     return pending
 
 

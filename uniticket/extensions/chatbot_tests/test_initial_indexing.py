@@ -39,5 +39,9 @@ class IndexAllTests(TestCase):
             if category_id == 3:
                 raise ConnectionError("Qdrant non risponde")
 
-        with self.assertLogs("initial_indexing", "ERROR"):
+        with self.assertLogs("initial_indexing", "WARNING") as logs:
             self.assertEqual(index_all(upsert, [1, 3], retries=2, wait=0), [3])
+        # sia mentre riprova sia alla fine il log dice perché
+        self.assertEqual(len(logs.output), 2)
+        for line in logs.output:
+            self.assertIn("Qdrant non risponde", line)
