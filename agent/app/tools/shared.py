@@ -12,6 +12,8 @@ from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field
 from tavily import AsyncTavilyClient
 
+from .tickets import TICKET_TOOLS
+
 
 def _is_unical_url(url: Any) -> bool:
     if not isinstance(url, str):
@@ -125,4 +127,4 @@ def hand_off(runtime: ToolRuntime, agent: str, done: str) -> Command:
 search_unical_web.handle_tool_error = True
 suggest_follow_up_suggestions.handle_tool_error = True
 
-SHARED_TOOLS = (suggest_follow_up_suggestions, search_unical_web)
+SHARED_TOOLS = (suggest_follow_up_suggestions, search_unical_web, *TICKET_TOOLS)

@@ -1,5 +1,6 @@
 import os
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -40,6 +41,17 @@ class UniTicketClient(UniTicketAPI):
         response = await self._client.get("assistant/categories/")
         response.raise_for_status()
         return self._ticket_adapter.validate_python(response.json())
+
+    async def get_user_tickets(self, open_only: bool = False) -> dict[str, Any]:
+        response = await self._client.get("assistant/tickets/", params={"open": "1"} if open_only else None)
+        response.raise_for_status()
+        return response.json()
+
+    async def get_user_ticket(self, code: str) -> dict[str, Any]:
+        # il codice lo scrive il modello: con quote un "../" resta un codice e non cambia indirizzo
+        response = await self._client.get(f"assistant/tickets/{quote(code, safe='')}/")
+        response.raise_for_status()
+        return response.json()
 
     async def search_ticket_categories(
         self,

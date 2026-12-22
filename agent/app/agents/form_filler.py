@@ -46,6 +46,9 @@ The current user and the form schema are provided in the context. Before each of
 #Form status# with the values already in the form and everything that is still missing: rely on it, not on your memory.
 Use search_unical_web for questions about UniCal procedures or acronyms, cite its official links,
 and never include personal information in a search or use web results to fill form values.
+If the user asks about the requests they have already sent (their status, a reply of the office, why one was closed),
+answer with list_my_tickets and get_my_ticket, without triage_handoff, then go on with the open form if it still has
+something to do.
 
 #Purpose#
 

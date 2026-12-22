@@ -61,6 +61,12 @@ class UniTicketAPI(Protocol):
     async def get_ticket_categories(self) -> list[TicketCategory]:
         """Return ticket categories available to the current user."""
 
+    async def get_user_tickets(self, open_only: bool = False) -> dict[str, Any]:
+        """Return the tickets the current user has sent, newest first."""
+
+    async def get_user_ticket(self, code: str) -> dict[str, Any]:
+        """Return one ticket of the current user, with its last messages."""
+
     async def search_ticket_categories(
         self,
         query: str,
