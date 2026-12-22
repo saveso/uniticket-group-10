@@ -1,13 +1,48 @@
-from django.apps import AppConfig
-from django.urls import reverse
-from django.db import connection
-from threading import Thread
+import logging
+import os
+import sys
 import time
+from threading import Thread
 
-def _get_categories():
-    from uni_ticket.models import TicketCategory
+from django.apps import AppConfig
+from django.db import connection
 
-    return list(TicketCategory.objects.all().values())
+logger = logging.getLogger("initial_indexing")
+RETRIES = 5
+RETRY_SECONDS = 30
+
+
+def serves_pages() -> bool:
+    """Se questo processo è il server: migrate, loaddata, collectstatic, shell e test non indicizzano.
+
+    Prima ogni comando indicizzava tutto, e migrate falliva a metà, quando la tabella c'era ma non tutte le colonne.
+    Con l'autoreload runserver gira in due processi: il server è il figlio, che ha RUN_MAIN.
+    """
+    if os.path.basename(sys.argv[0]) != "manage.py":
+        return True  # un server WSGI, come gunicorn
+    return sys.argv[1:2] == ["runserver"] and (os.environ.get("RUN_MAIN") == "true" or "--noreload" in sys.argv)
+
+
+def index_all(upsert, category_ids, retries=RETRIES, wait=RETRY_SECONDS) -> list[int]:
+    """Indicizza le categorie e riprova dopo `wait` secondi quelle non riuscite, per esempio con Ollama o Qdrant non
+    ancora pronti. Restituisce quelle rimaste fuori."""
+    pending = list(category_ids)
+    for attempt in range(1, retries + 1):
+        failed = []
+        for category_id in pending:
+            try:
+                upsert(category_id)
+            except Exception:
+                failed.append(category_id)
+        if not failed:
+            return []
+        pending = failed
+        if attempt < retries:
+            logger.warning("Indicizzazione: %d categorie non riuscite, riprovo tra %d s", len(failed), wait)
+            time.sleep(wait)
+    logger.error("Indicizzazione: %d categorie non indicizzate dopo %d tentativi: %s", len(pending), retries, pending)
+    return pending
+
 
 # WARNING: this is an accrocco.
 def _wait_db():
@@ -27,24 +62,19 @@ def _wait_db():
 
         time.sleep(3)
 
+
 class InitialIndexingConfig(AppConfig):
     name = "initial_indexing"
     verbose_name = "Initial ticket indexing"
 
-    has_categories = False
-
     def ready(self):
-        Thread(target=self.initial_indexing, daemon=True).start()
+        if serves_pages():
+            Thread(target=self.initial_indexing, daemon=True).start()
 
     def initial_indexing(self):
         _wait_db()
 
-        if not self.has_categories:
-            categories = _get_categories()
+        from ticket_events import orchestrator
+        from uni_ticket.models import TicketCategory
 
-            if len(categories) > 0:
-                for category in categories:
-                    from ticket_events import orchestrator
-                    orchestrator.upsert_category(category["id"])
-
-                self.has_categories = True
+        index_all(orchestrator.upsert_category, TicketCategory.objects.values_list("id", flat=True))
