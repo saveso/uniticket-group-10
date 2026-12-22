@@ -113,7 +113,7 @@ def test_the_assistant_is_told_when_the_users_name_is_not_in_the_document():
 
     note = document_note(maria, "Mario", "Rossi")
     assert "(Mario Rossi) is not in the document «carta.jpg»" in note
-    assert "say it once" in note
+    assert "say it once" in note and "If it names nobody, say nothing about it." in note
     # il nome c'è anche in maiuscolo e con gli accenti: niente nota
     assert document_note(mine, "Mario", "Rossi") == ""
     assert document_note(None, "Mario", "Rossi") == ""

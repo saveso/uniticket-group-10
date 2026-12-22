@@ -110,6 +110,8 @@ def document_note(document: dict | None, first_name: str, last_name: str) -> str
     name = words(f"{first_name} {last_name}")
     if not document or not name or name <= words(document.get("text", "")):
         return ""
+    # senza l'ultima frase, con un libretto che non nomina nessuno scriveva "non riporta il tuo nome, non è un problema"
     return (f"The user's name ({first_name} {last_name}) is not in the document «{document.get('name')}»: if the "
             "document names another person, it is about that person, and the rule on data of another person applies. "
-            "If you have not said it yet, say it once in your answer.")
+            "If it names another person and you have not said it yet, say it once in your answer. If it names "
+            "nobody, say nothing about it.")
