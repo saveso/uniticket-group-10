@@ -45,9 +45,10 @@ export function useFollowUpSuggestions(agent: HttpAgent, openForm: string) {
     return () => subscription.unsubscribe();
   }, [agent]);
 
+  // anche in una conversazione nuova; uscendo dal modulo spariscono: non c'è più niente da compilare
   useEffect(() => {
-    if (openForm) setSuggestions(formSuggestions(t));
-  }, [openForm, t]);
+    setSuggestions(openForm ? formSuggestions(t) : []);
+  }, [agent, openForm, t]);
 
   return suggestions;
 }
@@ -56,7 +57,8 @@ export function useFollowUpSuggestions(agent: HttpAgent, openForm: string) {
 export function FollowUpSuggestions() {
   const suggestions = useAuiState((s) => s.thread.suggestions);
   return (
-    <AuiIf condition={(s) => !s.thread.isEmpty && !s.thread.isRunning}>
+    // anche a chat vuota: chi apre un modulo dai menu di uniTicket vede subito che può chiedere aiuto
+    <AuiIf condition={(s) => !s.thread.isRunning && s.thread.suggestions.length > 0}>
       <div className="assistant-suggestions">
         {suggestions.map((suggestion, index) => (
           <ThreadPrimitive.Suggestion
