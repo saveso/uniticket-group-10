@@ -85,7 +85,10 @@ test("readFieldValue and FIELD_UPDATE_EVENT handle edits, cleared values, and ca
   globalThis.HTMLSelectElement = FakeSelect;
 
   const emptyRoot = { querySelectorAll: () => [] };
-  assert.equal(readFieldValue(new FakeInput({ type: "text", value: "Oggetto" }), emptyRoot), "Oggetto");
+  assert.equal(
+    readFieldValue(new FakeInput({ type: "text", value: "Oggetto" }), emptyRoot),
+    "Oggetto",
+  );
   assert.equal(readFieldValue(new FakeInput({ type: "text", value: "" }), emptyRoot), "");
   assert.equal(readFieldValue(new FakeInput({ type: "checkbox", checked: true }), emptyRoot), true);
 
@@ -93,7 +96,10 @@ test("readFieldValue and FIELD_UPDATE_EVENT handle edits, cleared values, and ca
   const cb2 = new FakeInput({ type: "checkbox", name: "tags", value: "b", checked: false });
   assert.deepEqual(readFieldValue(cb1, { querySelectorAll: () => [cb1, cb2] }), ["a"]);
 
-  const multi = new FakeSelect({ multiple: true, selectedOptions: [{ value: "1" }, { value: "2" }] });
+  const multi = new FakeSelect({
+    multiple: true,
+    selectedOptions: [{ value: "1" }, { value: "2" }],
+  });
   assert.deepEqual(readFieldValue(multi, emptyRoot), ["1", "2"]);
 
   // un allegato manda il nome del file, o vuoto: così l'agente sa che c'è e non lo riallega a ogni messaggio
@@ -103,7 +109,10 @@ test("readFieldValue and FIELD_UPDATE_EVENT handle edits, cleared values, and ca
     files: [{ name: "domanda.jpg" }],
   });
   assert.equal(readFieldValue(attached, emptyRoot), "domanda.jpg");
-  assert.equal(readFieldValue(new FakeInput({ type: "file", value: "", files: [] }), emptyRoot), "");
+  assert.equal(
+    readFieldValue(new FakeInput({ type: "file", value: "", files: [] }), emptyRoot),
+    "",
+  );
 
   const target = new EventTarget();
   let syncState = { category_id: 12, form_fields: {} };
@@ -319,9 +328,13 @@ test("attachFileToField puts the chat document in the form's file field, with a 
     dispatchEvent: (event) => events.push(event.type),
   };
   const container = { querySelectorAll: () => [input] };
-  const file = new File(["%PDF"], "contratto di assegno di ricerca firmato dal direttore 2026.pdf", {
-    type: "application/pdf",
-  });
+  const file = new File(
+    ["%PDF"],
+    "contratto di assegno di ricerca firmato dal direttore 2026.pdf",
+    {
+      type: "application/pdf",
+    },
+  );
 
   assert.equal(attachFileToField("altro", file, container), false);
   assert.equal(attachFileToField("contratto", file, container), true);

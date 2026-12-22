@@ -38,10 +38,7 @@ export const ToolFallback: ToolCallMessagePartComponent = ({ toolName, status, i
         ))}
       </span>
       <span>{label}</span>
-      <span
-        className="assistant-tool-state"
-        data-hidden={state !== "Interrotta"}
-      >
+      <span className="assistant-tool-state" data-hidden={state !== "Interrotta"}>
         {t(state)}
       </span>
     </div>
