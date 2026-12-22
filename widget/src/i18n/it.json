@@ -33,6 +33,8 @@
   "tool.search_unical_web": "Ricerca informazioni sui siti dell'UniCal",
   "tool.set_field": "Compilazione del campo",
   "tool.attach_document": "Allegato del documento al modulo",
+  "tool.list_my_tickets": "Lettura delle tue richieste",
+  "tool.get_my_ticket": "Lettura della richiesta",
   "Quali documenti servono?": "Quali documenti servono?",
   "Come compilo questo modulo?": "Come compilo questo modulo?",
   "Aiutami a compilarlo": "Aiutami a compilarlo",

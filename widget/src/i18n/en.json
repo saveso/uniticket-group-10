@@ -33,6 +33,8 @@
   "tool.search_unical_web": "Searching informations on UniCal websites",
   "tool.set_field": "Filling form field",
   "tool.attach_document": "Attaching the document to the form",
+  "tool.list_my_tickets": "Reading your requests",
+  "tool.get_my_ticket": "Reading the request",
   "Quali documenti servono?": "Which documents do I need?",
   "Come compilo questo modulo?": "How do I fill in this form?",
   "Aiutami a compilarlo": "Help me fill it in",
