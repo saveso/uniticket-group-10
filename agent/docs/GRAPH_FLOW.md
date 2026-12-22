@@ -216,6 +216,10 @@ answer without leaving it:
 - `get_my_ticket` reads `GET /api/assistant/tickets/<code>/`: the same plus the description, the offices it is assigned
   to and its last 20 messages, each cut at 2000 characters, saying who wrote them.
 
+When the message asks about the sent requests, the code calls `list_my_tickets` before the model writes
+([requests.py](../app/agents/requests.py)): left to choose, the model sometimes answered without reading and made up the
+requests, their status and their links. It recognises the usual wordings; for any other the model still decides.
+
 Django ([tickets.py](../../uniticket/extensions/assistant/tickets.py)) reads them with the session of the user who is
 writing, and only the requests they created or compiled, like the uniTicket pages: the request of someone else does not
 exist (404). The assistant only reads: replying to the office, reminding it or closing a request is done on the

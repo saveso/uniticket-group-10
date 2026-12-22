@@ -18,6 +18,7 @@ from ..guardrail.node import HideStopped
 from ..guardrail.output import CheckAnswer, OutputGuard
 from ..tools.form_filler import form_filler_tools
 from .answer import ALREADY_SAID, ENDS_TURN, AnswerWithText, said_something
+from .requests import ReadRequests
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +49,8 @@ Use search_unical_web for questions about UniCal procedures or acronyms, cite it
 and never include personal information in a search or use web results to fill form values.
 If the user asks about the requests they have already sent (their status, a reply of the office, why one was closed),
 answer with list_my_tickets and get_my_ticket, without triage_handoff, then go on with the open form if it still has
-something to do.
+something to do. Write only requests, statuses, dates, messages and links that are in the results of those two tools,
+and copy the link from `url`; if there are none, say that no sent requests were found.
 
 #Purpose#
 
@@ -282,9 +284,9 @@ def create_form_filler_agent(model: BaseChatModel, output_guard: OutputGuard):
         system_prompt=FORM_FILLER_SYSTEM_PROMPT,
         state_schema=FormFillerState,
         context_schema=ConversationContext,
-        # Giudica le risposte del modello, esclude i messaggi fermati dal guardrail, dice a che punto è il modulo,
-        # controlla che non dica di aver compilato o allegato senza averlo fatto e, se chiude il turno senza scrivere
+        # Legge le richieste già inviate se l'utente ne chiede, giudica le risposte del modello, esclude i messaggi
+        # fermati dal guardrail, dice a che punto è il modulo, controlla che non dica di aver compilato o allegato senza averlo fatto e, se chiude il turno senza scrivere
         # niente, gli chiede di rispondere.
-        middleware=[CheckAnswer(output_guard), HideStopped(), ShowProgress(), CheckClaims(),
+        middleware=[ReadRequests(), CheckAnswer(output_guard), HideStopped(), ShowProgress(), CheckClaims(),
                     AnswerWithText(not output_guard.block)],
     )

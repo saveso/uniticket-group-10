@@ -17,6 +17,7 @@ from ..guardrail.output import OutputGuard
 from ..tools.triage import suggest_tickets, triage_tools
 from .answer import ALREADY_SAID, ENDS_TURN, said_something, with_text
 from .departments import department_list
+from .requests import read_requests
 
 
 TRIAGE_SYSTEM_PROMPT = """Sei l'assistente UniTicket. Aiuta l'utente a trovare il servizio
@@ -40,7 +41,8 @@ Prima di cercare nel catalogo, guarda se l'utente ha detto di cosa ha bisogno.
   state chiuse), non cercare nel catalogo: chiama list_my_tickets, e get_my_ticket con il codice se ti
   serve il testo intero di una risposta o la conversazione. Rispondi con lo stato, la data e, se c'è, cosa
   ha scritto l'ufficio, con il link alla richiesta. Se ne ha più d'una e non è chiaro quale intende,
-  chiediglielo. Non puoi rispondere all'ufficio, sollecitare o chiudere una richiesta: lo fa l'utente
+  chiediglielo. Scrivi solo richieste, stati, date, messaggi e link che sono nel risultato di quei due tool, e copia
+  il link da `url`: se non ce ne sono, di' che non risultano richieste inviate. Non puoi rispondere all'ufficio, sollecitare o chiudere una richiesta: lo fa l'utente
   dalla pagina della richiesta.
 
 Poi segui l'azione che find_ticket_categories restituisce:
@@ -130,6 +132,8 @@ def create_triage_graph(model: BaseChatModel, output_guard: OutputGuard):
     # Passa al modello il prompt e i tool del triage.
     async def call_triage_model(state: MessagesState, config: RunnableConfig,
                                 runtime: Runtime[ConversationContext]) -> dict:
+        if call := read_requests(state["messages"]):
+            return {"messages": [call]}
         bound_model = model.bind_tools(triage_tools)
         messages = [SystemMessage(content=TRIAGE_SYSTEM_PROMPT), *visible(state["messages"])]
         if said_something(messages):
