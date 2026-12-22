@@ -204,12 +204,30 @@ under `memory`, only when memory is on.
 - Like `set_field`, `remember` and `set_memory` only decide: the widget writes to Django, with the CSRF token. Triage
   uses a remembered course or department instead of asking for the department.
 
+## The user's requests
+
+The user can ask about the requests they have already sent: where they are, whether the office answered, why one was
+closed. Both agents have two tools for it, in [tickets.py](../app/tools/tickets.py), so a user filling a form gets an
+answer without leaving it:
+
+- `list_my_tickets` reads `GET /api/assistant/tickets/` (`?open=1` for the open ones only): the last 20 requests, newest
+  first, each with its status (waiting to be taken, in progress, closed), form and structure, link, the unread replies
+  of the office and the start of its last one, and, when closed, the date, the outcome and the reason.
+- `get_my_ticket` reads `GET /api/assistant/tickets/<code>/`: the same plus the description, the offices it is assigned
+  to and its last 20 messages, each cut at 2000 characters, saying who wrote them.
+
+Django ([tickets.py](../../uniticket/extensions/assistant/tickets.py)) reads them with the session of the user who is
+writing, and only the requests they created or compiled, like the uniTicket pages: the request of someone else does not
+exist (404). The assistant only reads: replying to the office, reminding it or closing a request is done on the
+request's page. The tools turn an error into a result that the model can explain, without internal details.
+
 ## When a shared tool fails
 
-Both agents have the tools in [shared.py](../app/tools/shared.py): `search_unical_web` and
-`suggest_follow_up_suggestions`. When one of them fails (no `TAVILY_API_KEY`, Tavily not answering, reply buttons
-not sent) it raises a `ToolException`. With `handle_tool_error` the error becomes the result of the tool instead
-of ending the turn: after a failed web search the model reads it and answers without the search.
+Both agents have the tools in [shared.py](../app/tools/shared.py): `search_unical_web`,
+`suggest_follow_up_suggestions` and the two on the user's requests. When the web search or the reply buttons fail
+(no `TAVILY_API_KEY`, Tavily not answering, reply buttons not sent), the tool raises a `ToolException`. With
+`handle_tool_error` the error becomes the result of the tool instead of ending the turn: after a failed web search the
+model reads it and answers without the search.
 
 `find_ticket_categories` and `suggest_tickets` do the same when uniTicket does not answer: triage says that the search
 does not work now, or names the categories it found without their cards.
