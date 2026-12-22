@@ -31,9 +31,9 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: widget/package-lock.json
-      - name: Run widget tests
+      - name: Run widget lint and tests
         working-directory: widget
-        run: npm ci && npm test
+        run: npm ci && npm run lint && npm test
 
       - name: Build Docker image
         run: docker compose build
