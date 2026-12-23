@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { applyFieldValue, readSetFieldResult } from "../src/components/tools/set-field.tsx";
 import { readTicketResult } from "../src/components/tools/ticket-suggestions.tsx";
@@ -539,4 +540,10 @@ test("a value for a form that is no longer open is not written", () => {
   // il motivo mostrato accanto alla X c'è in tutte e due le lingue
   assert.equal(createI18n("it")(OTHER_FORM), OTHER_FORM);
   assert.notEqual(createI18n("en")(OTHER_FORM), OTHER_FORM);
+});
+
+test("both languages have the same texts", () => {
+  const keys = (language) =>
+    Object.keys(JSON.parse(readFileSync(new URL(`../src/i18n/${language}.json`, import.meta.url))));
+  assert.deepEqual(keys("en").sort(), keys("it").sort());
 });

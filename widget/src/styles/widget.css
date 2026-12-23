@@ -255,6 +255,24 @@
   font-size: 0.9375rem;
   white-space: pre-wrap;
 }
+.assistant-abilities {
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
+}
+.assistant-abilities summary {
+  width: fit-content;
+  padding: 0.25rem 0;
+  color: var(--assistant-color);
+  font-weight: 600;
+  cursor: pointer;
+}
+.assistant-abilities ul {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0.375rem 0 0;
+  padding-left: 1.25rem;
+  font-size: inherit; /* uniTicket dà agli elenchi un carattere più grande */
+}
 .assistant-msg--assistant {
   align-self: stretch;
   max-width: 100%;

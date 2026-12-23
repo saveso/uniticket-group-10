@@ -7,6 +7,15 @@ import { ChatComposer } from "./chat-composer";
 import { ChatLoading } from "./chat-loading";
 import { FollowUpSuggestions } from "./follow-up-suggestions";
 
+// Un testo fisso, non una risposta del modello: si apre subito e non può promettere cose che l'assistente non fa.
+const ABILITIES = [
+  ["Trovare la richiesta giusta,", "anche da un PDF o da una foto che alleghi"],
+  ["Compilare il modulo", "insieme a te: l'invio lo fai sempre tu"],
+  ["Sapere a che punto sono", "le richieste che hai già inviato"],
+  ["Cercare informazioni", "sui siti dell'UniCal"],
+  ["Ricordare i tuoi dati", "per i prossimi moduli, se vuoi"],
+] as const;
+
 /** Organizza la conversazione: benvenuto, messaggi, attesa, errori e composer. */
 export function ChatThread() {
   const t = useI18n();
@@ -22,9 +31,19 @@ export function ChatThread() {
             <span className="assistant-author">{t("Assistente")}</span>
             <p>
               {t(
-                'Ciao! Descrivi ciò di cui hai bisogno e ti suggerirò la richiesta più adatta. Ad esempio: "Ho bisogno di un certificato di iscrizione"',
+                'Ciao! Dimmi di cosa hai bisogno, per esempio: "Ho bisogno di un certificato di iscrizione".',
               )}
             </p>
+            <details className="assistant-abilities">
+              <summary>{t("Cosa posso chiederti?")}</summary>
+              <ul>
+                {ABILITIES.map(([what, how]) => (
+                  <li key={what}>
+                    <strong>{t(what)}</strong> {t(how)}
+                  </li>
+                ))}
+              </ul>
+            </details>
           </div>
         </AuiIf>
         <ThreadPrimitive.Messages>
