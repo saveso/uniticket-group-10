@@ -12,8 +12,8 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 
 from ..tools.tickets import list_my_tickets
 
-_REQUEST = r"(?:richiest[ae]|tickets?|pratic(?:a|he)|segnalazion[ei])\b"
-_SENT = r"(?:inviat|mandat|apert|chius|fatt|precedent)\w*"
+_REQUEST = r"(?:richiest[ae]|domand[ae]|tickets?|pratic(?:a|he)|segnalazion[ei])\b"
+_SENT = r"(?:inviat|mandat|apert|chius|fatt|precedent|accettat|approvat|rifiutat|respint)\w*"
 # Meglio una lettura di troppo, che costa una chiamata a uniTicket, di una risposta inventata. Restano fuori le frasi che
 # spiegano un bisogno nuovo: "la mia richiesta riguarda…", "la mia richiesta è un certificato".
 # shortcut: riconosce le parole, non il senso: a una domanda scritta in un altro modo pensa ancora il modello. Se
@@ -23,7 +23,8 @@ ASKS_ABOUT_REQUESTS = re.compile("|".join((
     _REQUEST + r"\s+(?:\w+\s+){0,3}" + _SENT,
     r"\b" + _SENT + r"\s+(?:\w+\s+){0,2}" + _REQUEST,
     r"\b(?:stato|esito)\s+(?:di|del|dell[ae]|dei)\s+(?:\w+\s+){0,2}" + _REQUEST,
-    r"\ba che punto\b", r"\bnovità\b",
+    r"\ba che punto\b", r"\bnovità\b", r"\bnotizie\s+(?:di|del|dell[ae]|dei|sull[ae]|sul)\s+(?:\w+\s+){0,2}" + _REQUEST,
+    r"\bquando\s+(?:mi\s+)?rispond\w+",
     r"\b(?:hanno|ha|avete)\s+(?:\w+\s+)?(?:risposto|chiuso|preso in carico|accettato|rifiutato)\b",
     r"\bmy\s+(?:\w+\s+)?(?:requests?|tickets?)\b(?!\s+(?:is\s+(?:about|for|to)|concerns)\b)",
     r"\b(?:any|some)\s+(?:news|updates?)\b", r"\b(?:have|has|did)\s+(?:\w+\s+){1,3}(?:replied|reply|answered|answer)\b",

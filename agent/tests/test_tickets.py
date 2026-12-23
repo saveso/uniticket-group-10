@@ -88,7 +88,8 @@ def test_the_client_keeps_the_code_inside_the_tickets_address():
     "Mi hanno già risposto?", "qual è lo stato della mia pratica", "Perché avete chiuso il mio ticket?",
     "vorrei vedere le richieste che ho inviato", "ho già mandato una richiesta, dov'è finita?",
     "la mia richiesta è stata accettata?", "What's the status of my requests?", "Any news on my ticket?",
-    "Has the office replied?",
+    "Has the office replied?", "la mia domanda è stata approvata?", "vorrei sapere lo stato della domanda",
+    "è stata accettata la domanda di rimborso?", "quando mi risponderanno?", "hai notizie della pratica 123?",
 ])
 def test_the_requests_are_read_when_the_user_asks_about_them(text):
     assert read_requests([HumanMessage(text)]).tool_calls[0]["name"] == "list_my_tickets"
@@ -98,7 +99,9 @@ def test_the_requests_are_read_when_the_user_asks_about_them(text):
     "Mi serve un certificato di iscrizione", "Vorrei fare una richiesta di rimborso", "ho un problema con le tasse",
     "La mia richiesta riguarda la mensa", "la mia richiesta è un certificato di laurea", "Quale modulo ho aperto?",
     "Il mio telefono è 333 1234567", "devo segnalare una barriera architettonica", "My request is about housing",
-    "Trova la richiesta adatta a questo documento",
+    "Trova la richiesta adatta a questo documento", "Ho una domanda: come pago le tasse?",
+    "la mia domanda è come si paga la mensa", "Vorrei presentare la domanda di laurea",
+    "Quando scade la domanda per la borsa di studio?",
 ])
 def test_a_new_need_does_not_read_the_requests(text):
     assert read_requests([HumanMessage(text)]) is None
