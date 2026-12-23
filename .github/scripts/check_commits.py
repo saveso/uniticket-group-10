@@ -1,20 +1,15 @@
-"""Checks that commit messages follow Conventional Commits, for example "feat: add the login form".
+"""Checks that a commit message follows Conventional Commits, for example "feat: add the login form".
 
-With --message-file it checks one message and fails (the commit-msg hook). Otherwise it only
-warns about the commits between two revisions written since RULE_START (the pipeline): with the
-squash merge only the pull request title reaches main, and that one is checked by check_pr.py.
+The commit-msg hook runs it with --message-file and the file that holds the message.
 """
 
 import re
-import subprocess
 import sys
 
 TYPES = ["build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test"]
 MESSAGE = re.compile(rf"({'|'.join(TYPES)})(\([\w-]+\))?!?: \S.*")
 MAX_LENGTH = 72
-# Commits written before the rule existed get no warning (author date).
-RULE_START = "2026-11-01"
-# Made by git itself, they disappear with the squash merge.
+# Made by git itself.
 SKIPPED = ("Merge ", "Revert ", "fixup! ", "squash! ", "amend! ")
 
 
@@ -38,24 +33,12 @@ def message_errors(message):
 
 
 def main():
-    if sys.argv[1] == "--message-file":
-        with open(sys.argv[2], encoding="utf-8") as stream:
-            errors = message_errors(stream.read())
-        for error in errors:
-            print(error, file=sys.stderr)
-        if errors:
-            sys.exit(1)
-    else:
-        base, head = sys.argv[1:3]
-        log = subprocess.run(
-            ["git", "log", "--no-merges", "--format=%h %as %s", f"{base}..{head}"],
-            capture_output=True, text=True, check=True,
-        ).stdout
-        for line in log.splitlines():
-            commit, date, message = line.split(" ", 2)
-            if date >= RULE_START:
-                for error in message_errors(message):
-                    print(f"::warning::{commit}: {error}")
+    with open(sys.argv[2], encoding="utf-8") as stream:
+        errors = message_errors(stream.read())
+    for error in errors:
+        print(error, file=sys.stderr)
+    if errors:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
