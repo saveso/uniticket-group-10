@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
-{% block header_wrapper %}<div id="uniticket-navigation" hx-boost="true" hx-push-url="true">{{ block.super }}{% endblock header_wrapper %}
+{% block header_wrapper %}{# Solo dopo l'accesso: chi rientra dopo essere uscito deve ricaricare la pagina, altrimenti lo script del widget non riparte. #}<div id="uniticket-navigation"{% if request.user.is_authenticated %} hx-boost="true" hx-push-url="true"{% endif %}>{{ block.super }}{% endblock header_wrapper %}
 {% block container %}
 <div id="assistant-page-content" hx-history-elt hx-history="false"> {#<--- Quando clicchiamo un ticket dentro l'assistente viene caricato il form rimpiazzando #assistant-page-content#}
     <span hidden data-assistant-module data-category-id="{% if categoria and form and user_can_open_tickets %}{{ categoria.pk }}{% endif %}"

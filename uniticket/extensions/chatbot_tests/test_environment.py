@@ -1,5 +1,6 @@
 from django.conf import settings
-from django.test import SimpleTestCase
+from django.contrib.auth import get_user_model
+from django.test import SimpleTestCase, TestCase
 from django.urls import URLResolver, get_resolver
 
 
@@ -20,3 +21,11 @@ class EnvironmentTests(SimpleTestCase):
         patterns = get_resolver().url_patterns
         self.assertTrue(patterns)
         assert_views_load(patterns)
+
+
+class NavigationTests(TestCase):
+    def test_the_login_page_reloads_so_that_the_widget_starts_again(self):
+        self.assertNotContains(self.client.get("/local/login/"), "hx-boost")
+
+        self.client.force_login(get_user_model().objects.create_user(username="navigation-user"))
+        self.assertContains(self.client.get("/dashboard/"), 'id="uniticket-navigation" hx-boost="true"')
