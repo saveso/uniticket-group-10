@@ -1,5 +1,6 @@
 """Testo dei documenti: il PDF si legge e non si salva, e torna solo il testo. Scansioni e foto passano dall'OCR."""
 
+import base64
 import io
 import subprocess
 import tempfile
@@ -44,6 +45,17 @@ def scanned(html: str, pages: int = 1) -> bytes:
     images = pictures(html, pages)
     buffer = io.BytesIO()
     images[0].save(buffer, "PDF", save_all=True, append_images=images[1:], resolution=200)
+    return buffer.getvalue()
+
+
+def stamped(content: bytes, stamp: str) -> bytes:
+    """Il PDF con una riga di testo sopra ogni pagina, come il timbro del protocollo."""
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(content)))
+    over = PdfReader(io.BytesIO(pdf(stamp))).pages[0]
+    for page in writer.pages:
+        page.merge_page(over)
+    buffer = io.BytesIO()
+    writer.write(buffer)
     return buffer.getvalue()
 
 
@@ -118,6 +130,49 @@ class DocumentTextTests(TestCase):
         self.assertEqual((response.json()["pages"], response.json()["ocr"]), (2, True))
         self.assertIn("prof. Aldo Ferri", response.json()["text"])
         self.assertEqual(response.json()["text"].count("07/01/2027"), 2)
+
+    def test_a_scan_with_a_typed_stamp_is_read_with_ocr_and_keeps_the_stamp(self):
+        response = self.send(stamped(scanned(f"<br><br><br>{CONTRACT}"), "Prot. n. 0012345 del 12/03/2026"))
+
+        self.assertIs(response.json()["ocr"], True)
+        self.assertIn("Prot. n. 0012345 del 12/03/2026", response.json()["text"])
+        self.assertIn("prof. Aldo Ferri", response.json()["text"])
+
+    def test_only_the_scanned_pages_of_a_mixed_pdf_go_through_ocr(self):
+        writer = PdfWriter()
+        for content in (pdf("Lettera di accompagnamento. " * 20), scanned(CONTRACT)):
+            writer.append(io.BytesIO(content))
+        buffer = io.BytesIO()
+        writer.write(buffer)
+
+        with mock.patch.object(document, "tesseract", return_value="testo della scansione") as ocr:
+            text = self.send(buffer.getvalue()).json()["text"]
+
+        ocr.assert_called_once()
+        self.assertLess(text.index("Lettera di accompagnamento"), text.index("testo della scansione"))
+
+    def test_a_pdf_with_text_is_never_refused_because_of_its_images(self):
+        # slide con uno sfondo: sembrano scansioni con un timbro, ma il testo c'è già
+        pages = document.MAX_OCR_PAGES + 2
+        slides = stamped(scanned("sfondo", pages), "Obiettivi del corso")
+        cases = {
+            "troppe pagine": ({"return_value": "ocr"}, 2),
+            "ocr non riuscito": ({"side_effect": document.Unreadable(503, "manca tesseract")}, pages),
+        }
+        for name, (ocr, not_read) in cases.items():
+            with self.subTest(name), mock.patch.object(document, "tesseract", **ocr):
+                response = self.send(slides)
+
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertEqual(response.json()["text"].count("Obiettivi del corso"), pages)
+                self.assertEqual(response.json()["text"].count(document.NOT_READ), not_read)
+
+    def test_a_short_letter_with_a_logo_is_not_a_scan(self):
+        logo = io.BytesIO()
+        Image.new("RGB", (1500, 1500), "navy").save(logo, "PNG")
+        source = "data:image/png;base64," + base64.b64encode(logo.getvalue()).decode()
+
+        self.assertIs(self.send(pdf(f'<img src="{source}" style="width: 150px"> {CONTRACT}')).json()["ocr"], False)
 
     def test_a_phone_photo_saved_as_a_huge_pdf_page_is_read(self):
         # molte app salvano la foto con un punto per pixel: a 300 punti per pollice sarebbero 200 milioni di pixel

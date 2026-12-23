@@ -3,8 +3,8 @@
 Il file si legge e si butta: non si salva da nessuna parte e non diventa un allegato del ticket. Torna solo il
 testo, che il widget manda all'agente come dato, non come messaggio.
 
-Un PDF con testo si legge direttamente. Una scansione (un PDF fatto solo di immagini) o una foto in JPEG o PNG si
-legge con l'OCR di Tesseract, in italiano e in inglese: in quel caso la risposta lo dice (`ocr: true`), perché il
+Un PDF con testo si legge direttamente. Una scansione (una pagina fatta di un'immagine, anche con un timbro di
+protocollo scritto sopra come testo) o una foto in JPEG o PNG si legge con l'OCR di Tesseract, in italiano e in inglese: in quel caso la risposta lo dice (`ocr: true`), perché il
 testo può avere errori di lettura. Prima della lettura ogni pagina si ingrandisce se è piccola e si raddrizza se è
 storta; Tesseract usa una soglia locale (Sauvola), che regge la luce non uniforme delle foto. Un codice fiscale letto
 con un errore tipico dell'OCR si corregge, ma solo quando la correzione è sicura.
@@ -36,6 +36,10 @@ MAX_PAGES = 30
 MAX_CHARS = 20000
 # Meno di così è una scansione o un PDF fatto solo di immagini.
 MIN_CHARS = 20
+# Su una pagina coperta da un'immagine, meno testo di così è un timbro di protocollo o il nome dell'app dello scanner.
+STAMP_CHARS = 300
+# Lo legge il modello, al posto di quello che l'OCR non ha letto in un PDF che ha anche del testo.
+NOT_READ = "[Pagina con un'immagine non letta: qui può mancare del testo]"
 MAX_NAME = 120
 
 # L'OCR prende qualche secondo a pagina: una scansione più lunga di così la si scrive, o si mandano solo le pagine utili.
@@ -128,6 +132,11 @@ def fix_fiscal_code(code: str) -> str:
     return valid.pop() if len(valid) == 1 else code
 
 
+def correct(text: str) -> str:
+    """Un testo letto dall'OCR, con i codici fiscali corretti dove è sicuro."""
+    return FISCAL_CODE.sub(lambda match: fix_fiscal_code(match.group()), text)
+
+
 def png(image: Image.Image) -> bytes:
     buffer = io.BytesIO()
     image.save(buffer, "PNG")
@@ -178,30 +187,37 @@ def image_text(content: bytes) -> str:
     return tesseract(png(prepare(image)))
 
 
-def scan_text(content: bytes, pages: int, longest: float) -> str:
-    """Il testo di un PDF fatto di immagini: ogni pagina diventa un'immagine e la legge Tesseract.
+def scan_text(content: bytes, number: int, longest: float) -> str:
+    """Il testo della pagina `number` (da 1) di un PDF: diventa un'immagine e la legge Tesseract.
 
-    `longest` è il lato più lungo delle pagine, in punti (72 per pollice).
+    `longest` è il lato più lungo della pagina, in punti (72 per pollice).
     """
-    if pages > MAX_OCR_PAGES:
-        raise Unreadable(413, f"Il PDF è una scansione di {pages} pagine: ne leggo al massimo {MAX_OCR_PAGES}. "
-                              "Manda solo le pagine che servono.")
     dpi = min(OCR_DPI, MAX_PAGE_SIDE * 72 / max(longest, 1))
     with tempfile.TemporaryDirectory(prefix="assistant-ocr-") as folder:
         source = Path(folder) / "documento.pdf"
         source.write_bytes(content)
         try:
-            subprocess.run(["pdftoppm", "-r", str(dpi), "-gray", "-png", str(source), str(Path(folder) / "pagina")],
+            subprocess.run(["pdftoppm", "-f", str(number), "-l", str(number), "-r", str(dpi), "-gray", "-png",
+                            "-singlefile", str(source), str(Path(folder) / "pagina")],
                            capture_output=True, timeout=OCR_SECONDS, check=True)
         except (FileNotFoundError, subprocess.SubprocessError) as error:
             logger.warning("pdftoppm non ha trasformato il PDF in immagini", exc_info=True)
             raise Unreadable(422, "Non riesco a leggere questo PDF.") from error
-        texts = []
-        # pdftoppm numera le pagine con lo stesso numero di cifre: in ordine di nome sono in ordine di pagina
-        for page in sorted(Path(folder).glob("pagina-*.png")):
-            with Image.open(page) as image:
-                texts.append(tesseract(png(prepare(image.convert("L")))))
-        return "\n\n".join(texts)
+        with Image.open(Path(folder) / "pagina.png") as image:
+            return tesseract(png(prepare(image.convert("L"))))
+
+
+def page_text(page) -> tuple[str, bool]:
+    """Il testo di una pagina e se è una scansione: le immagini la coprono per più di metà e il testo è al massimo un timbro."""
+    covered = 0.0
+
+    def measure(operator, _operands, matrix, _text_matrix):
+        nonlocal covered
+        if operator == b"Do":  # un'immagine si disegna in un quadrato di lato 1: la matrice dice quanto diventa grande
+            covered += abs(matrix[0] * matrix[3] - matrix[1] * matrix[2])
+
+    text = clean(page.extract_text(visitor_operand_before=measure) or "")
+    return text, len(text) < STAMP_CHARS and covered > float(page.mediabox.width * page.mediabox.height) / 2
 
 
 def pdf_text(content: bytes) -> tuple[str, int, bool]:
@@ -213,14 +229,26 @@ def pdf_text(content: bytes) -> tuple[str, int, bool]:
         pages = len(reader.pages)
         if pages > MAX_PAGES:
             raise Unreadable(413, f"Il PDF ha troppe pagine: al massimo {MAX_PAGES}.")
-        text = clean("\n\n".join(page.extract_text() or "" for page in reader.pages))
-        longest = max((float(max(page.mediabox.width, page.mediabox.height)) for page in reader.pages), default=0)
+        texts, scans = map(list, zip(*map(page_text, reader.pages))) if pages else ([], [])
+        sides = [float(max(page.mediabox.width, page.mediabox.height)) for page in reader.pages]
     except (PdfReadError, ValueError, KeyError, TypeError) as error:
         logger.warning("PDF non leggibile", exc_info=True)
         raise Unreadable(422, "Non riesco a leggere questo PDF.") from error
-    if len(text) >= MIN_CHARS:
-        return text, pages, False
-    return clean(scan_text(content, pages, longest)), pages, True
+    has_text = len("".join(texts)) >= MIN_CHARS
+    if not has_text:
+        scans = [True] * pages
+        if pages > MAX_OCR_PAGES:
+            raise Unreadable(413, f"Il PDF è una scansione di {pages} pagine: ne leggo al massimo {MAX_OCR_PAGES}. "
+                                  "Manda solo le pagine che servono.")
+    for done, index in enumerate(index for index, scan in enumerate(scans) if scan):
+        # Il testo digitale resta sempre: è esatto, e la pagina può essere una slide con uno sfondo, non una scansione.
+        try:
+            texts[index] += "\n" + (correct(scan_text(content, index + 1, sides[index])) if done < MAX_OCR_PAGES else NOT_READ)
+        except Unreadable:
+            if not has_text:
+                raise
+            texts[index] += "\n" + NOT_READ
+    return clean("\n\n".join(texts)), pages, any(scans)
 
 
 def read(content: bytes) -> tuple[str, int, bool]:
@@ -228,11 +256,9 @@ def read(content: bytes) -> tuple[str, int, bool]:
     if content.startswith(PDF):
         text, pages, ocr = pdf_text(content)
     elif any(content.startswith(magic) for magic in IMAGES):
-        text, pages, ocr = clean(image_text(content)), 1, True
+        text, pages, ocr = clean(correct(image_text(content))), 1, True
     else:
         raise Unreadable(415, "Posso leggere solo PDF e foto o scansioni in JPEG o PNG.")
-    if ocr:
-        text = FISCAL_CODE.sub(lambda match: fix_fiscal_code(match.group()), text)
     if len(text) < MIN_CHARS:
         # un PDF con meno testo di così passa sempre dall'OCR: qui si arriva solo da una scansione o da una foto
         raise Unreadable(422, "Non trovo testo da leggere in questa scansione o foto: prova con una più nitida e "
