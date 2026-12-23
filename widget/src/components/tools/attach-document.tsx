@@ -4,7 +4,7 @@ import { z } from "zod";
 import { useDocumentContext } from "../../django/document";
 import { isRestored } from "../../django/thread";
 import { isFormOpen } from "../../django/use-ticket-form";
-import { ToolFallback } from "./tool-fallback";
+import { OTHER_FORM, ToolFallback } from "./tool-fallback";
 
 // uniTicket non accetta allegati con un nome più lungo (ATTACH_NAME_MAX_LEN nelle impostazioni).
 export const MAX_ATTACHMENT_NAME = 50;
@@ -70,6 +70,7 @@ export const AttachDocumentTool: ToolCallMessagePartComponent = (props) => {
   const documents = useDocumentContext();
   const appliedKeyRef = useRef<string | null>(null);
   const [notApplied, setNotApplied] = useState(false);
+  const [otherForm, setOtherForm] = useState(false);
   const parsed = props.isError ? null : readAttachResult(props.result);
   const refused = props.result !== undefined && parsed === null;
 
@@ -80,10 +81,16 @@ export const AttachDocumentTool: ToolCallMessagePartComponent = (props) => {
     if (appliedKeyRef.current === key) return;
     appliedKeyRef.current = key;
     const file = documents.sentFile();
-    setNotApplied(
-      !file || !isFormOpen(parsed.category_id) || !attachFileToField(parsed.field_id, file),
-    );
+    const open = isFormOpen(parsed.category_id);
+    setOtherForm(!open);
+    setNotApplied(!file || !open || !attachFileToField(parsed.field_id, file));
   }, [parsed, props.toolCallId, documents]);
 
-  return <ToolFallback {...props} isError={Boolean(props.isError) || refused || notApplied} />;
+  return (
+    <ToolFallback
+      {...props}
+      isError={Boolean(props.isError) || refused || notApplied}
+      note={otherForm ? OTHER_FORM : undefined}
+    />
+  );
 };

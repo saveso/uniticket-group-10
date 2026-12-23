@@ -3,7 +3,7 @@ import type { ToolCallMessagePartComponent } from "@assistant-ui/react";
 import { z } from "zod";
 import { isRestored } from "../../django/thread";
 import { isFormOpen } from "../../django/use-ticket-form";
-import { ToolFallback } from "./tool-fallback";
+import { OTHER_FORM, ToolFallback } from "./tool-fallback";
 
 const setFieldResultSchema = z.object({
   ok: z.literal(true),
@@ -178,6 +178,7 @@ export function applyFieldValue(
 export const SetFieldTool: ToolCallMessagePartComponent = (props) => {
   const appliedKeyRef = useRef<string | null>(null);
   const [notApplied, setNotApplied] = useState(false);
+  const [otherForm, setOtherForm] = useState(false);
   const parsed = props.isError ? null : readSetFieldResult(props.result);
   const refused = props.result !== undefined && parsed === null;
 
@@ -187,10 +188,16 @@ export const SetFieldTool: ToolCallMessagePartComponent = (props) => {
     const key = `${props.toolCallId}:${JSON.stringify(parsed)}`;
     if (appliedKeyRef.current === key) return;
     appliedKeyRef.current = key;
-    setNotApplied(
-      !isFormOpen(parsed.category_id) || !applyFieldValue(parsed.field_id, parsed.value),
-    );
+    const open = isFormOpen(parsed.category_id);
+    setOtherForm(!open);
+    setNotApplied(!open || !applyFieldValue(parsed.field_id, parsed.value));
   }, [parsed, props.toolCallId]);
 
-  return <ToolFallback {...props} isError={Boolean(props.isError) || refused || notApplied} />;
+  return (
+    <ToolFallback
+      {...props}
+      isError={Boolean(props.isError) || refused || notApplied}
+      note={otherForm ? OTHER_FORM : undefined}
+    />
+  );
 };

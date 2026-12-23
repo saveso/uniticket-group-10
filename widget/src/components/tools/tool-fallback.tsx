@@ -1,4 +1,5 @@
-import type { ToolCallMessagePartComponent } from "@assistant-ui/react";
+import type { FC } from "react";
+import type { ToolCallMessagePartProps } from "@assistant-ui/react";
 import { Check, Clock, LoaderCircle, Pause, X } from "lucide-react";
 import { useI18n } from "../../i18n";
 
@@ -10,8 +11,16 @@ const stateIcons = {
   "In attesa": Clock,
 };
 
-/** Mostra nome e stato tradotti dei tool senza risultati visualizzabili con un renderer dedicato. */
-export const ToolFallback: ToolCallMessagePartComponent = ({ toolName, status, isError }) => {
+/** Perché un valore non è finito nella pagina: l'utente ha cambiato modulo mentre l'assistente rispondeva. */
+export const OTHER_FORM = "Non scritto: era per il modulo che avevi aperto prima";
+
+/** Mostra nome e stato tradotti dei tool senza risultati visualizzabili con un renderer dedicato. `note` spiega lo stato. */
+export const ToolFallback: FC<ToolCallMessagePartProps & { note?: string }> = ({
+  toolName,
+  status,
+  isError,
+  note,
+}) => {
   const t = useI18n();
   const labelKey = `tool.${toolName}`;
   const label = t(labelKey);
@@ -38,8 +47,8 @@ export const ToolFallback: ToolCallMessagePartComponent = ({ toolName, status, i
         ))}
       </span>
       <span>{label}</span>
-      <span className="assistant-tool-state" data-hidden={state !== "Interrotta"}>
-        {t(state)}
+      <span className="assistant-tool-state" data-hidden={!note && state !== "Interrotta"}>
+        {t(note ?? state)}
       </span>
     </div>
   );

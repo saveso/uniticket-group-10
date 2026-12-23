@@ -27,6 +27,7 @@
   "In corso…": "In progress…",
   "In attesa": "Waiting",
   "Interrotta": "Cancelled",
+  "Non scritto: era per il modulo che avevi aperto prima": "Not filled in: it was for the form you had open before",
   "Completata": "Completed",
   "tool.suggest_tickets": "Selecting tickets",
   "tool.find_ticket_categories": "Finding tickets",

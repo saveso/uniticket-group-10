@@ -8,6 +8,7 @@ import {
   readFieldValue,
   reduceFieldUpdate,
 } from "../src/django/use-ticket-form.ts";
+import { OTHER_FORM } from "../src/components/tools/tool-fallback.tsx";
 import { createI18n } from "../src/i18n/index.tsx";
 import {
   formSuggestions,
@@ -535,4 +536,7 @@ test("a value for a form that is no longer open is not written", () => {
     readSetFieldResult({ ok: true, category_id: 451, field_id: "a", value: 1 }).category_id,
     451,
   );
+  // il motivo mostrato accanto alla X c'è in tutte e due le lingue
+  assert.equal(createI18n("it")(OTHER_FORM), OTHER_FORM);
+  assert.notEqual(createI18n("en")(OTHER_FORM), OTHER_FORM);
 });
