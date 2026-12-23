@@ -4,6 +4,7 @@ import { applyFieldValue, readSetFieldResult } from "../src/components/tools/set
 import { readTicketResult } from "../src/components/tools/ticket-suggestions.tsx";
 import {
   FIELD_UPDATE_EVENT,
+  isFormOpen,
   readFieldValue,
   reduceFieldUpdate,
 } from "../src/django/use-ticket-form.ts";
@@ -522,4 +523,16 @@ test("a document stays attached until the agent accepts the message", async () =
   });
   assert.deepEqual(await send(async () => new Response("", { status: 503 })), []);
   assert.deepEqual(await send(() => Promise.reject(new TypeError("offline"))), []);
+});
+
+test("a value for a form that is no longer open is not written", () => {
+  const page = (categoryId) => ({ querySelector: () => ({ dataset: { categoryId } }) });
+  assert.equal(isFormOpen(451, page("451")), true);
+  assert.equal(isFormOpen(451, page("455")), false);
+  assert.equal(isFormOpen(451, page("")), false);
+  assert.equal(isFormOpen(451, { querySelector: () => null }), false);
+  assert.equal(
+    readSetFieldResult({ ok: true, category_id: 451, field_id: "a", value: 1 }).category_id,
+    451,
+  );
 });

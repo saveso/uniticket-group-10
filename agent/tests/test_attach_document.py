@@ -27,7 +27,8 @@ FIRST = [HumanMessage("Ti ho allegato un documento: compila il modulo con quello
 
 def attach(field_id, document=CONTRACT, schema=SCHEMA, messages=FIRST):
     runtime = SimpleNamespace(state={"document": document, "form_schema": schema, "form_fields": {},
-                                     "messages": messages}, tool_call_id="call-attach")
+                                     "messages": messages}, tool_call_id="call-attach",
+                              context=SimpleNamespace(category_id=10))
     return asyncio.run(form_filler.attach_document.coroutine(field_id, runtime))
 
 
@@ -36,7 +37,8 @@ def test_the_document_goes_to_an_attachment_field_and_counts_as_given_until_the_
 
     assert isinstance(result, Command)
     assert result.update["form_fields"] == {"contratto": "contratto.pdf"}
-    assert json.loads(result.update["messages"][0].content) == {"ok": True, "field_id": "contratto", "name": "contratto.pdf"}
+    assert json.loads(result.update["messages"][0].content) == {
+        "ok": True, "category_id": 10, "field_id": "contratto", "name": "contratto.pdf"}
 
 
 def test_only_an_attachment_field_of_the_open_form_can_take_the_document():

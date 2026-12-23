@@ -72,6 +72,12 @@ export function reduceFieldUpdate(state: FormSyncState, detail: FieldUpdateDetai
   };
 }
 
+/** Se nella pagina è ancora aperto il modulo per cui l'agente ha dato un valore. */
+export function isFormOpen(categoryId: number | null | undefined, root: ParentNode = document) {
+  const marker = root.querySelector<HTMLElement>("[data-assistant-module]");
+  return categoryId == null || marker?.dataset.categoryId === String(categoryId);
+}
+
 export function useTicketForm() {
   const [selectedCategory, select] = useState("");
   const [formFields, setFormFields] = useState<Record<string, unknown>>({});

@@ -3,6 +3,7 @@ import type { ToolCallMessagePartComponent } from "@assistant-ui/react";
 import { z } from "zod";
 import { useDocumentContext } from "../../django/document";
 import { isRestored } from "../../django/thread";
+import { isFormOpen } from "../../django/use-ticket-form";
 import { ToolFallback } from "./tool-fallback";
 
 // uniTicket non accetta allegati con un nome più lungo (ATTACH_NAME_MAX_LEN nelle impostazioni).
@@ -10,6 +11,7 @@ export const MAX_ATTACHMENT_NAME = 50;
 
 const attachResultSchema = z.object({
   ok: z.literal(true),
+  category_id: z.number().nullish(),
   field_id: z.string().min(1),
   name: z.string(),
 });
@@ -78,7 +80,9 @@ export const AttachDocumentTool: ToolCallMessagePartComponent = (props) => {
     if (appliedKeyRef.current === key) return;
     appliedKeyRef.current = key;
     const file = documents.sentFile();
-    setNotApplied(!file || !attachFileToField(parsed.field_id, file));
+    setNotApplied(
+      !file || !isFormOpen(parsed.category_id) || !attachFileToField(parsed.field_id, file),
+    );
   }, [parsed, props.toolCallId, documents]);
 
   return <ToolFallback {...props} isError={Boolean(props.isError) || refused || notApplied} />;

@@ -260,6 +260,7 @@ def test_set_field_updates_valid_field_in_opened_form():
     tool_message = result.update["messages"][0]
     assert json.loads(tool_message.content) == {
         "ok": True,
+        "category_id": 10,
         "field_id": "email",
         "value": "mario@unical.it",
         "message": "Form fields successfully updated.",

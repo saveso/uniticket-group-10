@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type { ToolCallMessagePartComponent } from "@assistant-ui/react";
 import { z } from "zod";
 import { isRestored } from "../../django/thread";
+import { isFormOpen } from "../../django/use-ticket-form";
 import { ToolFallback } from "./tool-fallback";
 
 const setFieldResultSchema = z.object({
   ok: z.literal(true),
+  category_id: z.number().nullish(),
   field_id: z.string().min(1),
   value: z.unknown(),
 });
@@ -185,7 +187,9 @@ export const SetFieldTool: ToolCallMessagePartComponent = (props) => {
     const key = `${props.toolCallId}:${JSON.stringify(parsed)}`;
     if (appliedKeyRef.current === key) return;
     appliedKeyRef.current = key;
-    setNotApplied(!applyFieldValue(parsed.field_id, parsed.value));
+    setNotApplied(
+      !isFormOpen(parsed.category_id) || !applyFieldValue(parsed.field_id, parsed.value),
+    );
   }, [parsed, props.toolCallId]);
 
   return <ToolFallback {...props} isError={Boolean(props.isError) || refused || notApplied} />;
