@@ -1,7 +1,9 @@
 """Le richieste già inviate dall'utente, come le legge l'assistente: solo le sue, solo in lettura."""
 
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from organizational_area.models import OrganizationalStructure, OrganizationalStructureOffice
 from rest_framework.test import APIClient
@@ -75,6 +77,30 @@ class UserTicketsTests(TestCase):
         TicketAssignment.objects.create(ticket=ticket, office=self.office, taken_date=timezone.now())
 
         self.assertEqual(self.client.get("/api/assistant/tickets/").json()["tickets"][0]["status"], "in lavorazione")
+
+    def test_an_assignment_the_office_no_longer_follows_does_not_count(self):
+        ticket = self.ticket(self.user, "mine")
+        TicketAssignment.objects.create(ticket=ticket, office=self.office, taken_date=timezone.now(), follow=False)
+
+        self.assertFalse(ticket.has_been_taken())
+        self.assertEqual(self.client.get("/api/assistant/tickets/").json()["tickets"][0]["status"],
+                         "in attesa di presa in carico")
+
+    def test_more_tickets_do_not_need_more_queries(self):
+        def queries():
+            with CaptureQueriesContext(connection) as captured:
+                self.client.get("/api/assistant/tickets/")
+            return len(captured)
+
+        def fill(codes):
+            for code in codes:
+                TicketReply.objects.create(ticket=self.ticket(self.user, code), owner=self.other,
+                                           structure=self.structure, subject="Risposta", text="Ok.")
+
+        fill("a")
+        one = queries()
+        fill("bcdef")
+        self.assertEqual(queries(), one)
 
     def test_a_closed_ticket_says_when_and_why(self):
         self.ticket(self.user, "closed", is_closed=True, closed_date=timezone.now(), closing_status=-1,

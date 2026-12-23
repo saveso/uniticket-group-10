@@ -7,13 +7,13 @@ Qui gli stessi dati, letti dagli stessi modelli. Solo lettura: rispondere o chiu
 """
 
 from api_rest.authorizations import AuthorizationToken
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.http import Http404
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from uni_ticket.models import Ticket, TicketReply
+from uni_ticket.models import Ticket, TicketAssignment
 
 MAX_TICKETS = 20
 # L'ultimo messaggio dell'ufficio nell'elenco: abbastanza per rispondere a "mi hanno risposto?".
@@ -30,16 +30,16 @@ def _date(value):
 def status(ticket):
     if ticket.is_closed:
         return "chiuso"
-    if ticket.has_been_taken():
+    if ticket.taken:
         return "in lavorazione"
     return "in attesa di presa in carico"
 
 
 def summary(ticket):
+    """Un ticket di `user_tickets`, che ha già letto tutto quello che serve qui: nessuna query in più per ticket."""
     category = ticket.get_category()
-    replies = TicketReply.objects.filter(ticket=ticket)
-    last = replies.order_by("-created").first()
-    office = replies.filter(structure__isnull=False).order_by("-created").first()
+    replies = list(ticket.ticketreply_set.all())  # dal più vecchio, come li ordina uniTicket
+    from_office = [reply for reply in replies if reply.structure_id]
     data = {
         "code": ticket.code,
         "subject": ticket.subject,
@@ -48,11 +48,11 @@ def summary(ticket):
         "created": _date(ticket.created),
         "status": status(ticket),
         "url": ticket.get_url(),
-        "last_message": _date(last.created) if last else None,
-        "unread_from_office": replies.filter(structure__isnull=False, read_date__isnull=True).count(),
+        "last_message": _date(replies[-1].created) if replies else None,
+        "unread_from_office": sum(reply.read_date is None for reply in from_office),
     }
-    if office is not None:
-        data["last_office_message"] = {"date": _date(office.created), "text": office.text[:MAX_EXCERPT]}
+    if from_office:
+        data["last_office_message"] = {"date": _date(from_office[-1].created), "text": from_office[-1].text[:MAX_EXCERPT]}
     if ticket.is_closed:
         data["closed"] = _date(ticket.closed_date)
         data["closing_status"] = ticket.get_closing_status_display()
@@ -62,7 +62,12 @@ def summary(ticket):
 
 def user_tickets(user):
     """Solo i ticket che l'utente ha aperto o compilato: gli altri per l'assistente non esistono."""
-    return Ticket.objects.filter(Q(created_by=user) | Q(compiled_by=user)).distinct().order_by("-created")
+    # la stessa regola di Ticket.has_been_taken(), che farebbe una query per ticket
+    taken = TicketAssignment.objects.filter(ticket=OuterRef("pk"), taken_date__isnull=False, follow=True)
+    return (Ticket.objects.filter(Q(created_by=user) | Q(compiled_by=user)).distinct().order_by("-created")
+            .annotate(taken=Exists(taken))
+            .select_related("input_module__ticket_category__organizational_structure")
+            .prefetch_related("ticketreply_set"))
 
 
 class UserTicketsView(APIView):
@@ -91,15 +96,15 @@ class UserTicketDetailView(APIView):
         ticket = user_tickets(request.user).filter(code=code).first()
         if ticket is None:
             raise Http404
-        replies = TicketReply.objects.filter(ticket=ticket)
+        replies = list(ticket.ticketreply_set.all())
         data = summary(ticket)
         data["description"] = (ticket.description or "")[:MAX_TEXT]
         data["offices"] = [office.name for office in ticket.get_assigned_to_offices()]
-        data["messages_count"] = replies.count()
+        data["messages_count"] = len(replies)
         data["messages"] = [{
             "from": "ufficio" if reply.structure_id else "utente",
             "subject": reply.subject,
             "text": reply.text[:MAX_TEXT],
             "date": _date(reply.created),
-        } for reply in list(replies.order_by("-created", "-pk")[:MAX_MESSAGES])[::-1]]
+        } for reply in replies[-MAX_MESSAGES:]]
         return Response(data)
