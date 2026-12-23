@@ -10,6 +10,7 @@ import { createThread, startThread, threadHistory } from "./django/thread";
 import {
   DocumentContext,
   readDocument,
+  sendToAgent,
   type PendingDocument,
   type DocumentState,
 } from "./django/document";
@@ -168,31 +169,14 @@ function ActiveAssistantSession({
         url,
         // useAgUiRuntime sends its own state, not agent.state, and refills it from the server's
         // STATE_SNAPSHOT: the form state is written into the request here, as it leaves.
-        fetch: (input, init) => {
-          const body = JSON.parse(String(init?.body ?? "{}"));
-          const attachedNow = attachedRef.current;
-          const document = attachedNow
-            ? {
-                document: {
-                  name: attachedNow.name,
-                  text: attachedNow.text,
-                  ...(attachedNow.ocr ? { ocr: true } : {}),
-                },
-              }
-            : {};
-          if (attachedNow) {
-            sentFileRef.current = attachedNow.file;
+        fetch: (input, init) =>
+          sendToAgent(request, input, init, formStateRef.current, attachedRef.current, (sent) => {
+            sentFileRef.current = sent.file;
+            // intanto l'utente può averne allegato un altro: quello resta
+            if (attachedRef.current !== sent) return;
             attachedRef.current = null;
             setAttached(null);
-          }
-          return request(input, {
-            ...init,
-            body: JSON.stringify({
-              ...body,
-              state: { ...body.state, ...formStateRef.current, ...document },
-            }),
-          });
-        },
+          }),
         threadId,
       }),
     [url, request, threadId],

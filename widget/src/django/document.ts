@@ -33,6 +33,34 @@ export async function readDocument(request: typeof fetch, file: File): Promise<A
 /** Il documento scelto e non ancora mandato: con il testo c'è il file, che serve se va allegato al modulo. */
 export type PendingDocument = AttachedDocument & { file: File };
 
+/**
+ * Manda un messaggio all'agente con lo stato del modulo e il documento allegato. `onSent` parte solo se la richiesta è
+ * stata accettata: se l'agente non risponde il documento resta allegato, e "Riprova" lo rimanda.
+ */
+export async function sendToAgent(
+  request: typeof fetch,
+  input: Parameters<typeof fetch>[0],
+  init: RequestInit | undefined,
+  form: object,
+  attached: PendingDocument | null,
+  onSent: (sent: PendingDocument) => void,
+): Promise<Response> {
+  const body = JSON.parse(String(init?.body ?? "{}"));
+  const document = attached && {
+    document: {
+      name: attached.name,
+      text: attached.text,
+      ...(attached.ocr ? { ocr: true } : {}),
+    },
+  };
+  const response = await request(input, {
+    ...init,
+    body: JSON.stringify({ ...body, state: { ...body.state, ...form, ...document } }),
+  });
+  if (attached && response.ok) onSent(attached);
+  return response;
+}
+
 export type DocumentState = {
   attached: PendingDocument | null;
   reading: boolean;

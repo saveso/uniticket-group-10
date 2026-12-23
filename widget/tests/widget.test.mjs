@@ -14,7 +14,7 @@ import {
 } from "../src/components/follow-up-suggestions.tsx";
 import { dropLoadedScripts, releaseModalLock } from "../src/django/htmx.ts";
 import { rememberFiles, restoreFiles } from "../src/django/keep-files.ts";
-import { DOCUMENT_URL, readDocument } from "../src/django/document.ts";
+import { DOCUMENT_URL, readDocument, sendToAgent } from "../src/django/document.ts";
 import {
   attachFileToField,
   readAttachResult,
@@ -496,4 +496,30 @@ test("restoreFiles puts back the files of a form that uniTicket sent back with e
     [],
   );
   delete globalThis.DataTransfer;
+});
+
+test("a document stays attached until the agent accepts the message", async () => {
+  const attached = { name: "a.pdf", pages: 1, text: "testo", ocr: false, file: "il file" };
+  const init = { method: "POST", body: JSON.stringify({ state: { x: 1 } }) };
+  const send = async (request) => {
+    const sent = [];
+    await sendToAgent(request, "/api/assistant", init, { category_id: 7 }, attached, (doc) =>
+      sent.push(doc),
+    ).catch(() => {});
+    return sent;
+  };
+  let body;
+  const accepted = async (_url, { body: text }) => {
+    body = JSON.parse(text);
+    return new Response("", { status: 200 });
+  };
+
+  assert.deepEqual(await send(accepted), [attached]);
+  assert.deepEqual(body.state, {
+    x: 1,
+    category_id: 7,
+    document: { name: "a.pdf", text: "testo" },
+  });
+  assert.deepEqual(await send(async () => new Response("", { status: 503 })), []);
+  assert.deepEqual(await send(() => Promise.reject(new TypeError("offline"))), []);
 });
