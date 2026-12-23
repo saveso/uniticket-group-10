@@ -43,10 +43,13 @@ services:
 
     working_dir: /app/uniticket
 
+    # I dati iniziali si caricano solo con il database vuoto: a ogni avvio annullerebbero le modifiche alle tipologie.
     command: >
       sh -c "
       python manage.py migrate --noinput &&
-      python manage.py loaddata /dumps/local_conf.json &&
+      python manage.py shell -c \"from django.core.management import call_command;
+      from uni_ticket.models import TicketCategory;
+      TicketCategory.objects.exists() or call_command('loaddata', '/dumps/local_conf.json')\" &&
       python manage.py collectstatic --noinput &&
       python manage.py runserver 0.0.0.0:8000
       "

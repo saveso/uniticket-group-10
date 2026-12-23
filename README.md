@@ -91,6 +91,14 @@ Per fermare tutto:
 docker compose down
 ```
 
+I dati restano nei volumi di Docker: il database e gli allegati di uniTicket, le conversazioni e l'indice della
+ricerca. `docker compose down -v` li cancella. I dati iniziali (`uniticket/dumps/local_conf.json`) si caricano solo con
+il database vuoto; per ricaricarli, sovrascrivendo le modifiche alle tipologie e agli utenti di prova:
+
+```bash
+docker compose exec uniticket python manage.py loaddata /dumps/local_conf.json
+```
+
 ## Configurazione
 
 Le impostazioni vanno nel file `.env` nella root, che git ignora: è lì che stanno le chiavi.

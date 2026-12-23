@@ -10,3 +10,7 @@ INSTALLED_APPS = [
     "ticket_events.apps.TicketEventsConfig",
     "initial_indexing.apps.InitialIndexingConfig"
 ]
+
+# Nel volume uniticket-data: nella cartella del codice, dove li mette uniTicket, sparirebbero con il container.
+DATABASES["default"]["NAME"] = "/data/db.sqlite3"
+MEDIA_ROOT = "/data/media"
