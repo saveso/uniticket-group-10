@@ -29,6 +29,14 @@ def test_an_option_that_starts_with_a_line_break_is_recognised_however_the_model
     assert field_value(office, written) == ("\r\nArea Impianti", None)
 
 
+def test_a_list_written_as_text_is_read_as_a_list():
+    system = field("multiple_choice", choices=[{"value": " notebook", "label": ""}, {"value": "Mac OS", "label": ""}])
+
+    assert field_value(system, '["notebook", "Mac OS"]') == ([" notebook", "Mac OS"], None)
+    assert field_value(system, '["Amiga"]')[1]["allowed_values"]
+    assert field_value(system, '[Mac OS')[1]["allowed_values"]
+
+
 def test_a_value_the_form_cannot_take_comes_back_with_an_error():
     value, error = field_value(field("integer"), "tre")
 

@@ -1,5 +1,6 @@
 """Controlla e converte i valori dei campi: quello che il modulo e il browser accettano davvero."""
 
+import json
 import re
 from datetime import datetime
 from typing import Any
@@ -24,6 +25,16 @@ _NUMBER = re.compile(r"-?(\d+(\.\d+)?|\.\d+)([eE][-+]?\d+)?")
 def _plain(text: Any) -> str:
     """Un'opzione senza gli spazi in più. Alcune di uniTicket iniziano con un a capo, e il modello lo scrive "\\r\\n"."""
     return " ".join(re.sub(r"\\+[rnt]", " ", str(text)).split())
+
+
+def _listed(value: Any) -> Any:
+    """La lista che il modello a volte scrive come testo, '["Mac OS"]'; ogni altro valore resta com'è."""
+    if isinstance(value, str) and value.lstrip().startswith("["):
+        try:
+            return json.loads(value)
+        except ValueError:
+            pass
+    return value
 
 
 def _choice_values(field: FormField, values: list[Any]) -> tuple[list[Any], dict | None]:
@@ -77,6 +88,7 @@ def field_value(field: FormField, value: Any) -> tuple[Any, dict | None]:
     if value is None:
         return None, None
     if field.type == "multiple_choice":
+        value = _listed(value)
         values = [value] if _is_scalar(value) else value
         if not isinstance(values, list) or not all(_is_scalar(item) for item in values):
             return value, {"error": f"Il campo '{field.id}' vuole una lista di valori."}
