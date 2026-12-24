@@ -22,6 +22,26 @@ def test_which_memory_item_a_field_asks_for(label, key):
     assert memory_key({"id": "x", "label": label}) == key
 
 
+@pytest.mark.parametrize("label, value, key", [
+    ("Struttura di appartenenza", "Dipartimento di Matematica e Informatica", "dipartimento"),
+    ("Struttura di appartenenza", "Area Risorse Umane", None), ("Struttura di appartenenza", "", None),
+    ("Cell / Tel / Email", "347 1234567", None), ("Telefono / email", "347 1234567", "cellulare"),
+    ("Cell / Tel / Email", "mario@example.com", "email_personale"),
+])
+def test_when_the_name_of_the_field_is_not_enough_the_value_decides(label, value, key):
+    assert memory_key({"id": "x", "label": label}, value) == key
+
+
+def test_a_department_chosen_from_a_list_of_structures_is_remembered():
+    """Come nel modulo del wifi, dove l'opzione inizia con un a capo e il telefono sta in un campo anche per l'email."""
+    schema = {"fields": [{"id": "struttura_di_appartenenza", "label": "Struttura di appartenenza"},
+                         {"id": "cell___tel___email", "label": "Cell / Tel / Email"}]}
+    values = {"struttura_di_appartenenza": "\r\nDipartimento di Fisica", "cell___tel___email": "347 1234567"}
+
+    assert to_remember(schema, values, user(MemoryContext(enabled=True, asked=True))) == [
+        ("dipartimento", "Dipartimento di Fisica", "Struttura di appartenenza")]
+
+
 SCHEMA = {"fields": [
     {"id": "codice_fiscale", "label": "Codice Fiscale"},
     {"id": "iscritto_al_corso", "label": "Iscritto al corso di laurea in"},

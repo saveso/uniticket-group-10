@@ -41,13 +41,21 @@ FIELD_KEYS = (
 )
 
 
-def memory_key(field: dict) -> str | None:
-    """Il dato della memoria che il campo chiede, dall'etichetta o dal nome; None se non ne chiede uno."""
+def memory_key(field: dict, value: str = "") -> str | None:
+    """Il dato della memoria che il campo chiede, dall'etichetta o dal nome; None se non ne chiede uno.
+
+    Il valore serve quando il nome non basta: "Struttura di appartenenza" elenca dipartimenti, direzioni e servizi, e in
+    "Cell / Tel / Email" un numero di telefono non è un'email.
+    """
     text = " ".join(f"{field.get('label') or ''} {field.get('id') or ''}".lower().replace("_", " ").split())
     if NOT_MINE.search(text):
         return None
+    if "struttura di appartenenza" in text and value.casefold().startswith("dipartimento"):
+        return "dipartimento"
     for key, pattern in FIELD_KEYS:
         if pattern.search(text):
+            if key == "email_personale" and value and "@" not in value:
+                continue
             # "luogo e provincia di residenza" è solo una parte dell'indirizzo
             if key == "indirizzo" and re.search(r"provincia|luogo|\bcap\b|comune|citt", text):
                 return None
@@ -84,11 +92,11 @@ def to_remember(schema: dict, values: dict[str, Any], user: UserContext,
     memory = user.memory.values if user.memory else {}
     found: dict[str, tuple[str, str, str]] = {}
     for field in schema.get("fields") or []:
-        key = memory_key(field)
         value = values.get(field.get("id"))
+        text = " ".join(str(value or "").split())
+        key = memory_key(field, text)
         if key is None or key in found or key in remembered_now or isinstance(value, (bool, list, dict)):
             continue
-        text = " ".join(str(value or "").split())
         # "Rende" nel campo "Residente in" è un pezzo dell'indirizzo ricordato, non un indirizzo nuovo
         if not text or plain(text) in plain(memory.get(key, "")) or from_profile(key, text, user):
             continue
