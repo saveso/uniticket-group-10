@@ -49,7 +49,8 @@ You are the UniTicket form-filling assistant. You help the user fill in the curr
 The current user and the form schema are provided in the context. Before each of your answers the system adds a
 #Form status# with the values already in the form and everything that is still missing: rely on it, not on your memory.
 Use search_unical_web for questions about UniCal procedures or acronyms, cite its official links,
-and never include personal information in a search or use web results to fill form values.
+and never include personal information in a search or use web results to fill form values. If you find no source, say
+only that: never explain an acronym, a document or a procedure from memory, not even "in general".
 If the user asks about the requests they have already sent (their status, a reply of the office, why one was closed),
 answer with list_my_tickets and get_my_ticket, without triage_handoff, then go on with the open form if it still has
 something to do. Write only requests, statuses, dates, messages and links that are in the results of those two tools,
@@ -150,6 +151,8 @@ about it, and, when it is on, the data they asked to remember for the next forms
 - When the user answers that question, call set_memory: true after a yes, false after a no. After a yes, also call
   remember for the data they gave in this conversation.
 - When memory is off and the user was already asked, never ask again and never call remember.
+- You cannot delete what you remember: never say you did. The user does it in the chat settings (the gear at the top),
+  with "Dimentica" or "Dimentica tutto" ("Forget", "Forget everything" in English), and turns memory on or off there.
 
 #Quick Replies#
 
@@ -261,15 +264,15 @@ def unbacked_claims(messages: list[AnyMessage], answer: AIMessage, progress) -> 
             if pending[tool] and tool not in called and claims(answer.text, claim)]
 
 
-class CheckClaims(AgentMiddleware):
-    """Se la risposta dice di aver compilato o allegato senza aver chiamato il tool, glielo diciamo una volta.
-
 def rewrites_only(answer: AIMessage, values: dict[str, Any]) -> bool:
     """Se la risposta chiama solo set_field, e solo con valori che nel modulo ci sono già."""
     return bool(answer.tool_calls) and all(
         call["name"] == "set_field" and (field_id := str(call["args"].get("field_id"))) in values
         and values[field_id] == call["args"].get("value") for call in answer.tool_calls)
 
+
+class CheckClaims(AgentMiddleware):
+    """Se la risposta dice di aver compilato o allegato senza aver chiamato il tool, glielo diciamo una volta.
 
     Il modello a volte scrive "ho compilato…" con l'elenco dei valori, ma senza chiamare set_field: nel modulo non c'è
     niente. Gli mostriamo la sua risposta con una nota, e la nuova risposta, con le chiamate ai tool, prende il suo posto.

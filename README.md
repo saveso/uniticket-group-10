@@ -149,7 +149,7 @@ tuo computer.
 | `JEV_TIMEOUT` | `60` | Secondi di attesa per la scelta di Jev. |
 | `GUARD_TIMEOUT` | `10` | Secondi di attesa per il guardrail. |
 | `INPUT_GUARD`, `OUTPUT_GUARD` | `block` | `block` ferma i messaggi che il guardrail non fa passare, `log` scrive solo il verdetto, `off` non chiama Jev: ogni giudizio è una chiamata, a pagamento su TypeSafe. |
-| `TAVILY_API_KEY` | vuota | La ricerca sui siti dell'ateneo. Senza chiave, o se la ricerca non risponde, l'assistente risponde lo stesso. |
+| `TAVILY_API_KEY` | vuota | La ricerca sui siti dell'ateneo. Senza chiave, o se la ricerca non risponde, l'assistente lo dice e non risponde a memoria. |
 
 ## Test
 
