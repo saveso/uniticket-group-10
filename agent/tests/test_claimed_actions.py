@@ -120,6 +120,17 @@ def test_the_claim_is_shown_again_without_its_reply_buttons():
     assert shown.text == CLAIM.text and shown.tool_calls == []
 
 
+@pytest.mark.parametrize("value, kept", [("Mario Rossi", True), ("Anna Rossi", False)])
+def test_the_first_answer_stays_if_the_model_only_rewrites_what_was_already_in_the_form(value, kept):
+    # "ho già inserito il nome" era vero, e la risposta diceva anche cosa ha scritto l'ufficio
+    first = AIMessage("L'ufficio chiede la ricevuta entro il 15 gennaio. Ho già inserito il tuo nome.")
+    call = {"name": "set_field", "args": {"field_id": "nome", "value": value}, "id": "c1"}
+    response, _ = run(first, AIMessage("Ho inserito il nome.", tool_calls=[call]),
+                      {"form_schema": SCHEMA, "form_fields": {"nome": "Mario Rossi"}})
+    assert (response.result[-1].text == first.text) is kept
+    assert [made["id"] for made in response.result[-1].tool_calls] == ["c1"]
+
+
 def test_a_true_answer_passes_untouched():
     answer = AIMessage("Mi dici il tuo codice fiscale?")
     response, seen = run(answer, None, {"form_schema": SCHEMA, "form_fields": {}})
