@@ -124,3 +124,12 @@ def test_the_status_does_not_call_complete_a_form_with_problems():
 
     assert "fix them" in text
     assert "Nothing left to ask" not in text
+
+
+def test_a_complete_form_does_not_hide_a_request_for_another_service():
+    handoff, language = "call triage_handoff", "in the language of the user's last message"
+
+    complete, missing = status_text(form_progress(SCHEMA, DONE), DONE, []), status_text(form_progress(SCHEMA, {}), {})
+
+    assert handoff in complete and handoff not in missing
+    assert language in complete and language in missing

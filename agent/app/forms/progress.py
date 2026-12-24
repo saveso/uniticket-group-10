@@ -93,6 +93,11 @@ def status_text(progress: Progress, values: dict[str, Any], problems: list[str] 
     elif progress.complete:
         parts.append("Nothing left to ask. uniTicket has checked the form: no problems." if problems is not None else
                      "Nothing left to ask. uniTicket could not check the form now: say so.")
+        # senza, il modello a volte rispondeva "è pronto" a chi chiedeva un altro servizio
+        parts.append("If the user's last message asks for another service or form, do not answer about this one: call "
+                     "triage_handoff.")
+    # le etichette italiane del modulo lo portavano a rispondere in italiano anche a chi scrive in inglese
+    parts.append("Write your answer in the language of the user's last message, even if the form is in another one.")
     return "\n\n".join(parts)
 
 
