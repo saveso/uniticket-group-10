@@ -276,6 +276,11 @@ class CheckClaims(AgentMiddleware):
         return await handler(request.override(messages=[*request.messages, shown, note]))
 
 
+# create_agent non eredita il limite del grafo (main.py) e da solo arriva a 9999 passi: un modello che ripete la stessa
+# chiamata continuerebbe a pagamento. Un giro sono due passi, modello e tool; il modulo più grande ha 28 campi.
+MAX_MODEL_CALLS = 40
+
+
 def create_form_filler_agent(model: BaseChatModel, output_guard: OutputGuard):
     """Configura il form filler con il suo prompt, i suoi tool e il contesto."""
     return create_agent(
@@ -289,4 +294,4 @@ def create_form_filler_agent(model: BaseChatModel, output_guard: OutputGuard):
         # niente, gli chiede di rispondere.
         middleware=[ReadRequests(), CheckAnswer(output_guard), HideStopped(), ShowProgress(), CheckClaims(),
                     AnswerWithText(not output_guard.block)],
-    )
+    ).with_config(recursion_limit=2 * MAX_MODEL_CALLS)
