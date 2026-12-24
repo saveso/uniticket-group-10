@@ -27,6 +27,10 @@ handoff to triage. Triage reads no form schema: `get_form_schema`
 is used only by `state_sync`. Both agents are told the name and structure of the open form, which come with its
 schema (`open_form()`).
 
+Both agents are also told today's date, with the day of the week, by `today()` in [today.py](../app/today.py): the model does
+not know it, so it called expired calls open and could not fill "from tomorrow". It is the date in Italy, while the
+container runs in UTC.
+
 The agent that hands off passes on everything it wrote and did in the turn (`hand_off()` in
 [shared.py](../app/tools/shared.py)), so texts and cards already shown stay in the conversation. Of its last message only
 the handoff call is kept: calls made together with it get no result, and a provider refuses a call without one.
