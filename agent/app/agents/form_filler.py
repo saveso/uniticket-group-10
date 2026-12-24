@@ -18,6 +18,7 @@ from ..guardrail.node import HideStopped
 from ..guardrail.output import CheckAnswer, OutputGuard
 from ..tools.form_filler import form_filler_tools
 from .answer import ALREADY_SAID, ENDS_TURN, AnswerWithText, said_something
+from .departments import department_names
 from .requests import ReadRequests
 
 logger = logging.getLogger(__name__)
@@ -162,6 +163,13 @@ Response:
 - whether you declare that you have read the conditions and take responsibility for what you state
 
 You will have to add the document on the page yourself."
+
+#Departments#
+
+Abbreviation and full name of the departments of the University of Calabria. Users often write only the abbreviation,
+in any case: it is the department, so fill the field that asks for it with the matching option. If they say only
+their degree course, do not work out the department from it: leave the field empty and ask for it.
+""" + department_names() + """
 
 Respond in the user's language."""
 
