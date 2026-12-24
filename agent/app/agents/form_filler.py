@@ -264,6 +264,13 @@ def unbacked_claims(messages: list[AnyMessage], answer: AIMessage, progress) -> 
 class CheckClaims(AgentMiddleware):
     """Se la risposta dice di aver compilato o allegato senza aver chiamato il tool, glielo diciamo una volta.
 
+def rewrites_only(answer: AIMessage, values: dict[str, Any]) -> bool:
+    """Se la risposta chiama solo set_field, e solo con valori che nel modulo ci sono già."""
+    return bool(answer.tool_calls) and all(
+        call["name"] == "set_field" and (field_id := str(call["args"].get("field_id"))) in values
+        and values[field_id] == call["args"].get("value") for call in answer.tool_calls)
+
+
     Il modello a volte scrive "ho compilato…" con l'elenco dei valori, ma senza chiamare set_field: nel modulo non c'è
     niente. Gli mostriamo la sua risposta con una nota, e la nuova risposta, con le chiamate ai tool, prende il suo posto.
     """
@@ -274,8 +281,8 @@ class CheckClaims(AgentMiddleware):
         if "fields" not in schema:
             return response
         answer = response.result[-1]
-        missing = unbacked_claims(request.messages, answer,
-                                  form_progress(schema, request.state.get("form_fields") or {}))
+        values = request.state.get("form_fields") or {}
+        missing = unbacked_claims(request.messages, answer, form_progress(schema, values))
         if not missing:
             return response
         logger.warning("La risposta dice di aver usato %s senza chiamarli: glielo diciamo", missing)
@@ -283,7 +290,11 @@ class CheckClaims(AgentMiddleware):
                                                            tools=" and ".join(missing)))
         # i pulsanti della risposta non partono: una chiamata a un tool senza il suo risultato il provider la rifiuta
         shown = AIMessage(content=answer.text) if answer.tool_calls else answer
-        return await handler(request.override(messages=[*request.messages, shown, note]))
+        retry = await handler(request.override(messages=[*request.messages, shown, note]))
+        if rewrites_only(retry.result[-1], values):
+            # "ho già inserito il nome" era vero: senza la prima risposta si perdeva il resto, come cosa ha scritto l'ufficio
+            retry.result[-1] = retry.result[-1].model_copy(update={"content": answer.text})
+        return retry
 
 
 # create_agent non eredita il limite del grafo (main.py) e da solo arriva a 9999 passi: un modello che ripete la stessa
