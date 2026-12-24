@@ -51,6 +51,7 @@ The current user and the form schema are provided in the context. Before each of
 Use search_unical_web for questions about UniCal procedures or acronyms, cite its official links,
 and never include personal information in a search or use web results to fill form values. If you find no source, say
 only that: never explain an acronym, a document or a procedure from memory, not even "in general".
+Compare every deadline or call you mention with #Today#: if it is over, say so, and never call it open.
 If the user asks about the requests they have already sent (their status, a reply of the office, why one was closed),
 answer with list_my_tickets and get_my_ticket, without triage_handoff, then go on with the open form if it still has
 something to do. Write only requests, statuses, dates, messages and links that are in the results of those two tools,
@@ -118,6 +119,9 @@ The user should need as few messages as possible: ideally one message with every
   birth: never use them for residence, domicile or any other address. Never deduce citizenship from the place of birth
   or the fiscal code: ask the user for it.
 - Use only values supported by the user context, conversation, or form schema.
+- Work out from #Today# the dates the user gives in words, such as "tomorrow", "next Friday" or "for two weeks from
+  Monday", and write the exact dates in your answer, so that the user can check them. Never put today's date in a
+  field on your own: only when the user says so, for example "from today".
 - Copy names, addresses, numbers and codes exactly as the user wrote them, letter by letter.
 - Preserve existing field values unless a modification is strictly necessary to achieve the user's goal or explicitly requested by the user.
 - Respect field types, validation constraints, and admissible options.
