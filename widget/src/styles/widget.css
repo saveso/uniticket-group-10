@@ -5,7 +5,8 @@
   --assistant-line: #d9dfe5;
   --assistant-surface: #f3f5f7;
   position: fixed;
-  right: 1.5rem;
+  /* Lascia l'angolo al bottone "torna all'inizio" di uniTicket. */
+  right: 6.5rem;
   bottom: max(1.5rem, env(safe-area-inset-bottom));
   z-index: 1050;
   color: var(--assistant-ink);
@@ -118,7 +119,7 @@
   bottom: 4.5rem;
   width: min(26rem, calc(100vw - 3rem));
   height: 38rem;
-  max-width: calc(100vw - 3rem);
+  max-width: calc(100vw - 8rem);
   max-height: calc(100dvh - 7.5rem);
   display: flex;
   flex-direction: column;
@@ -610,7 +611,7 @@
 }
 @media (max-width: 576px) {
   .assistant-widget {
-    right: 1rem;
+    right: 4.5rem;
     bottom: max(1rem, env(safe-area-inset-bottom));
   }
   .assistant-panel {

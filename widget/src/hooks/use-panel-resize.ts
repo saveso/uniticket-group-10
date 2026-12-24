@@ -7,7 +7,7 @@ export function usePanelResize(panel: RefObject<HTMLElement | null>) {
   function size(width: number, height: number) {
     if (!panel.current || window.matchMedia("(max-width: 576px)").matches) return;
     const bounds = panel.current.getBoundingClientRect();
-    const margin = Math.max(16, window.innerWidth - bounds.right);
+    const margin = 24;
     panel.current.style.setProperty(
       "--assistant-panel-width",
       `${Math.min(bounds.right - margin, Math.max(320, width))}px`,
