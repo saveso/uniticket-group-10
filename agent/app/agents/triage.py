@@ -132,7 +132,7 @@ def create_triage_graph(model: BaseChatModel, output_guard: OutputGuard):
     # Passa al modello il prompt e i tool del triage.
     async def call_triage_model(state: MessagesState, config: RunnableConfig,
                                 runtime: Runtime[ConversationContext]) -> dict:
-        if call := read_requests(state["messages"]):
+        if call := await read_requests(state["messages"]):
             return {"messages": [call]}
         bound_model = model.bind_tools(triage_tools)
         messages = [SystemMessage(content=TRIAGE_SYSTEM_PROMPT), *visible(state["messages"])]

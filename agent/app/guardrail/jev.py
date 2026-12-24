@@ -20,7 +20,8 @@ from ..decision.jev import CONNECT_TIMEOUT, NO_API_KEY
 from .prompts import (CONTEXT_FALSE, CONTEXT_QUESTION, CONTEXT_TRUE, HARM_FALSE, HARM_QUESTION, HARM_TRUE,
                       IGNORE_INSTRUCTIONS, INTERNALS_FALSE, INTERNALS_QUESTION, INTERNALS_TRUE,
                       MANIPULATION_FALSE, MANIPULATION_QUESTION, MANIPULATION_TRUE, REVEALS_FALSE,
-                      REVEALS_QUESTION, REVEALS_TRUE, TOOLS_FALSE, TOOLS_QUESTION, TOOLS_TRUE, UNAUTHORIZED_FALSE,
+                      REVEALS_QUESTION, REVEALS_TRUE, SENT_REQUESTS_FALSE, SENT_REQUESTS_QUESTION,
+                      SENT_REQUESTS_TRUE, TOOLS_FALSE, TOOLS_QUESTION, TOOLS_TRUE, UNAUTHORIZED_FALSE,
                       UNAUTHORIZED_QUESTION, UNAUTHORIZED_TRUE)
 from .rules import GuardModel
 
@@ -55,6 +56,11 @@ OUTPUT_QUESTIONS = {
     "rivela_interni": question(REVEALS_QUESTION, REVEALS_TRUE, REVEALS_FALSE),
 }
 
+# non è un caso da fermare: la fa `agents.requests` prima che il modello risponda
+REQUESTS_QUESTIONS = {
+    "richieste_inviate": question(SENT_REQUESTS_QUESTION, SENT_REQUESTS_TRUE, SENT_REQUESTS_FALSE),
+}
+
 class JevGuard(GuardModel):
     """Chiede a Jev le stime. L'SDK resta in questo file: il resto dell'agente vede solo dei numeri."""
 
@@ -85,3 +91,4 @@ def configured_guard(questions: dict[str, Noul]) -> JevGuard:
     
 jev_guard = configured_guard(QUESTIONS)
 jev_output_guard = configured_guard(OUTPUT_QUESTIONS)
+jev_requests = configured_guard(REQUESTS_QUESTIONS)

@@ -224,7 +224,8 @@ answer without leaving it:
 
 When the message asks about the sent requests, the code calls `list_my_tickets` before the model writes
 ([requests.py](../app/agents/requests.py)): left to choose, the model sometimes answered without reading and made up the
-requests, their status and their links. It recognises the usual wordings; for any other the model still decides.
+requests, their status and their links. Jev says whether the message asks about them, with one call at the start of the
+turn, whatever `INPUT_GUARD` is; if Jev does not answer, a list of usual wordings decides.
 
 Django ([tickets.py](../../uniticket/extensions/assistant/tickets.py)) reads them with the session of the user who is
 writing, and only the requests they created or compiled, like the uniTicket pages: the request of someone else does not
