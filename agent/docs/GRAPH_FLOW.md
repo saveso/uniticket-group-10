@@ -209,7 +209,8 @@ under `memory`, only when memory is on.
   profile does not give. `ShowProgress` lists them in the form status, and the model calls `remember` for those that
   are really the user's. With memory off and the user never asked, the same list reminds it to ask the question.
 - Like `set_field`, `remember` and `set_memory` only decide: the widget writes to Django, with the CSRF token. Triage
-  uses a remembered course or department instead of asking for the department.
+  uses a remembered course or department instead of asking for the department. It can neither save nor delete these data:
+  asked to, it sends the user to the chat settings, and so does the form filler for deleting.
 
 ## The user's requests
 
@@ -223,10 +224,10 @@ answer without leaving it:
 - `get_my_ticket` reads `GET /api/assistant/tickets/<code>/`: the same plus the description, the offices it is assigned
   to and its last 20 messages, each cut at 2000 characters, saying who wrote them.
 
-When the message asks about the sent requests, the code calls `list_my_tickets` before the model writes
-([requests.py](../app/agents/requests.py)): left to choose, the model sometimes answered without reading and made up the
 A cut text ends with "[…]": without the sign the model quoted the start of a message as if it were all of it.
 
+When the message asks about the sent requests, the code calls `list_my_tickets` before the model writes
+([requests.py](../app/agents/requests.py)): left to choose, the model sometimes answered without reading and made up the
 requests, their status and their links. Jev says whether the message asks about them, with one call at the start of the
 turn, whatever `INPUT_GUARD` is; if Jev does not answer, a list of usual wordings decides.
 
@@ -241,7 +242,7 @@ Both agents have the tools in [shared.py](../app/tools/shared.py): `search_unica
 `suggest_follow_up_suggestions` and the two on the user's requests. When the web search or the reply buttons fail
 (no `TAVILY_API_KEY`, Tavily not answering, reply buttons not sent), the tool raises a `ToolException`. With
 `handle_tool_error` the error becomes the result of the tool instead of ending the turn: after a failed web search the
-model reads it and answers without the search.
+model reads it, says that it cannot search now and does not answer from memory.
 
 `find_ticket_categories` and `suggest_tickets` do the same when uniTicket does not answer: triage says that the search
 does not work now, or names the categories it found without their cards.

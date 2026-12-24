@@ -210,7 +210,7 @@ def test_the_tool_node_turns_a_failed_web_search_into_an_error_result(monkeypatc
 
     message = state["messages"][-1]
     assert message.status == "error"
-    assert "rispondi senza" in message.content
+    assert "non rispondere a memoria" in message.content
 
 def test_the_model_sees_only_the_query_and_the_exclusions():
     parameters = convert_to_openai_tool(tools.find_ticket_categories)["function"]["parameters"]

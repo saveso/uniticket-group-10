@@ -29,6 +29,11 @@ def _is_unical_url(url: Any) -> bool:
     return host == "unical.it" or host.endswith(".unical.it")
 
 
+# Con "rispondi senza" il modello diceva di non aver trovato niente, o spiegava a memoria sbagliando.
+SAY_NO_SEARCH = ("Di' all'utente che adesso non puoi cercare sui siti UniCal: non dire che hai cercato o che "
+                 "l'informazione non c'è, e non rispondere a memoria.")
+
+
 @tool(parse_docstring=True)
 async def search_unical_web(query: str) -> list[dict[str, str]]:
     """Search official UniCal websites for university procedures, services, and acronyms.
@@ -38,7 +43,7 @@ async def search_unical_web(query: str) -> list[dict[str, str]]:
     """
     api_key = os.getenv("TAVILY_API_KEY")
     if not api_key:
-        raise ToolException("La ricerca sui siti UniCal non è configurata (manca TAVILY_API_KEY): rispondi senza.")
+        raise ToolException(f"La ricerca sui siti UniCal non è configurata (manca TAVILY_API_KEY). {SAY_NO_SEARCH}")
 
     try:
         async with AsyncTavilyClient(api_key=api_key) as client:
@@ -50,9 +55,9 @@ async def search_unical_web(query: str) -> list[dict[str, str]]:
                 search_depth="basic",
             )
     except Exception as error:
-        raise ToolException("La ricerca sui siti UniCal non ha risposto: rispondi senza.") from error
+        raise ToolException(f"La ricerca sui siti UniCal non ha risposto. {SAY_NO_SEARCH}") from error
     if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
-        raise ToolException("La ricerca sui siti UniCal ha dato una risposta non valida: rispondi senza.")
+        raise ToolException(f"La ricerca sui siti UniCal ha dato una risposta non valida. {SAY_NO_SEARCH}")
     return [
         {"title": result.get("title", ""), "url": result["url"], "content": result.get("content", "")}
         for result in payload["results"]
