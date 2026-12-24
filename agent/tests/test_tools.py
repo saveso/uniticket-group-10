@@ -694,6 +694,8 @@ def test_triage_handoff_updates_current_agent():
 
     assert isinstance(result, Command)
     assert result.update["current_agent"] == "triage_agent"
+    # l'ultima cosa che il triage legge gli dice di cercare: con una nota generica chiedeva "cosa ti serve?"
+    assert "find_ticket_categories" in result.update["messages"][-1].content
 
 
 def test_triage_handoff_updates_current_agent_without_category():

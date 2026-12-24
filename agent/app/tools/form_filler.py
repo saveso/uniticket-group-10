@@ -145,7 +145,9 @@ async def triage_handoff(runtime: ToolRuntime[ConversationContext]):
     """
     Passa all'agente di triage per cercare un nuovo form.
     """
-    return hand_off(runtime, "triage_agent", "Transferred to triage agent")
+    # è l'ultima cosa che il triage legge: con "Transferred to triage agent" metà delle volte chiedeva "cosa ti serve?"
+    return hand_off(runtime, "triage_agent", "Ora rispondi tu all'ultimo messaggio dell'utente. Se dice di cosa ha bisogno, "
+                    "chiama subito find_ticket_categories; altrimenti chiediglielo.")
 
 
 # "Non allegarlo", "lo allego io", "don't attach it": l'utente non vuole che il documento finisca nel modulo.
