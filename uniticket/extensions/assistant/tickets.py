@@ -9,6 +9,7 @@ Qui gli stessi dati, letti dagli stessi modelli. Solo lettura: rispondere o chiu
 from api_rest.authorizations import AuthorizationToken
 from django.db.models import Exists, OuterRef, Q
 from django.http import Http404
+from django.utils import timezone
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -26,7 +27,8 @@ CUT = " […]"
 
 
 def _date(value):
-    return value.isoformat() if value else None
+    """In ora italiana e già da scrivere: dall'ora UTC il modello diceva un'ora in meno, e a volte il giorno prima."""
+    return timezone.localtime(value).strftime("%d/%m/%Y %H:%M") if value else None
 
 
 def _cut(text, limit):
