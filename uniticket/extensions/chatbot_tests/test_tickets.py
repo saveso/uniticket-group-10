@@ -1,5 +1,7 @@
 """Le richieste già inviate dall'utente, come le legge l'assistente: solo le sue, solo in lettura."""
 
+from datetime import UTC, datetime
+
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test import TestCase, override_settings
@@ -112,6 +114,15 @@ class UserTicketsTests(TestCase):
         self.assertEqual(summary["closing_reason"], "Manca la ricevuta del pagamento.")
         self.assertTrue(summary["closing_status"])
         self.assertTrue(summary["closed"])
+
+    @override_settings(TIME_ZONE="Europe/Rome")
+    def test_the_dates_are_in_italian_time(self):
+        # a mezzanotte e mezza in Italia in UTC è ancora il giorno prima; d'estate le ore sono due
+        for code, moment, shown in (("winter", datetime(2026, 12, 23, 23, 30, tzinfo=UTC), "24/12/2026 00:30"),
+                                    ("summer", datetime(2026, 7, 1, 22, 30, tzinfo=UTC), "02/07/2026 00:30")):
+            Ticket.objects.filter(pk=self.ticket(self.user, code).pk).update(created=moment)
+
+            self.assertEqual(self.client.get(f"/api/assistant/tickets/{code}/").json()["created"], shown)
 
     def test_only_open_tickets_on_request(self):
         self.ticket(self.user, "open")
