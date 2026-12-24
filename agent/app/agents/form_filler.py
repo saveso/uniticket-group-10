@@ -7,7 +7,7 @@ from typing import Annotated, Any
 
 import httpx
 from langchain.agents import AgentState, create_agent
-from langchain.agents.middleware import AgentMiddleware
+from langchain.agents.middleware import AgentMiddleware, ModelResponse
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage
 
@@ -264,6 +264,10 @@ def unbacked_claims(messages: list[AnyMessage], answer: AIMessage, progress) -> 
             if pending[tool] and tool not in called and claims(answer.text, claim)]
 
 
+# lo mettiamo sulla prima risposta tenuta da CheckClaims: ha già detto tutto, e dopo i suoi tool il turno finisce
+KEPT = "answer_kept"
+
+
 def rewrites_only(answer: AIMessage, values: dict[str, Any]) -> bool:
     """Se la risposta chiama solo set_field, e solo con valori che nel modulo ci sono già."""
     return bool(answer.tool_calls) and all(
@@ -279,6 +283,10 @@ class CheckClaims(AgentMiddleware):
     """
 
     async def awrap_model_call(self, request, handler):
+        last = next((m for m in reversed(request.messages) if isinstance(m, (HumanMessage, AIMessage))), None)
+        if last is not None and last.additional_kwargs.get(KEPT):
+            # richiamato, il modello ripeteva in fondo cosa manca nel modulo
+            return ModelResponse(result=[AIMessage(content="")])
         response = await handler(request)
         schema = request.state.get("form_schema") or {}
         if "fields" not in schema:
@@ -296,7 +304,9 @@ class CheckClaims(AgentMiddleware):
         retry = await handler(request.override(messages=[*request.messages, shown, note]))
         if rewrites_only(retry.result[-1], values):
             # "ho già inserito il nome" era vero: senza la prima risposta si perdeva il resto, come cosa ha scritto l'ufficio
-            retry.result[-1] = retry.result[-1].model_copy(update={"content": answer.text})
+            kept = retry.result[-1]
+            retry.result[-1] = kept.model_copy(update={
+                "content": answer.text, "additional_kwargs": {**kept.additional_kwargs, KEPT: True}})
         return retry
 
 

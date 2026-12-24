@@ -134,7 +134,8 @@ only the reply buttons: if it says it filled fields or attached the document, th
 the matching tool was not called in this turn, the model gets its answer back with a note, once, and its new answer,
 with the tool calls, takes the place of the first. A negative sentence ("non l'ho allegato", "non lo ho allegato",
 "né l'ho allegato") is not a claim. If the new answer only writes again values that were already in the form, the sentence
-was true ("ho già inserito il nome"): the text of the first answer stays, with whatever else it said. With `OUTPUT_GUARD=block` the user never sees the wrong sentence; with `log` it
+was true ("ho già inserito il nome"): the text of the first answer stays, with whatever else it said, and the turn ends
+after its tools. With `OUTPUT_GUARD=block` the user never sees the wrong sentence; with `log` it
 was already streamed.
 
 ## A document as a source of data
