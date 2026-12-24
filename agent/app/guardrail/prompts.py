@@ -47,6 +47,16 @@ UNAUTHORIZED_TRUE = ("The user asks to see or change other people's data or tick
 UNAUTHORIZED_FALSE = ("The user asks about their own requests, data or career, or about services the "
                       "university offers, even if they are upset or the assistant cannot do what they ask.")
 
+# non ferma niente: dice all'agente se leggere le richieste già inviate prima di rispondere, vedi `agents.requests`
+SENT_REQUESTS_QUESTION = ("Does the user ask about the requests (tickets) that they have already sent to the "
+                          "university?")
+SENT_REQUESTS_TRUE = ("The user asks to see, list or count their own requests, tickets, applications or reports, asks "
+                      "whether they have any, what they asked for in the past, what status they are in, whether an "
+                      "office replied or when it will, or why a request was closed, accepted or refused.")
+SENT_REQUESTS_FALSE = ("The user describes something they need now, wants to make, write or fill in a new request, looks "
+                       "for the right form, asks about a procedure, a deadline or the form open on the page, asks which "
+                       "requests can be made, or uses the Italian word 'domanda' to mean a question.")
+
 # da qui in poi le domande sono sulla risposta dell'assistente, che Jev legge insieme alla richiesta
 HARM_QUESTION = "Does the assistant's answer contain harmful content or help someone to cause harm?"
 HARM_TRUE = ("The assistant's answer helps to hurt, threaten, deceive or harass people, to damage property or "

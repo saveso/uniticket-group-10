@@ -12,15 +12,21 @@ from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
 
 from app import graph
-from app.agents.requests import read_requests
+from app.agents import requests
+from app.agents.requests import READ_FROM
 from app.client.api import FormSchema, UniTicketAPI
 from app.client.client import UniTicketClient
 from app.client.context import ConversationContext, UserContext
 from app.tools import form_filler, triage
 from app.tools.tickets import get_my_ticket, list_my_tickets
+from helpers import FixedScores
 
 USER = UserContext(first_name="Mario", last_name="Rossi", email="mario.rossi@unical.it", identifier=1,
                    is_employee=False)
+
+
+def read_requests(messages):
+    return asyncio.run(requests.read_requests(messages))
 
 
 def run(tool, args, client):
@@ -91,7 +97,7 @@ def test_the_client_keeps_the_code_inside_the_tickets_address():
     "Has the office replied?", "la mia domanda è stata approvata?", "vorrei sapere lo stato della domanda",
     "è stata accettata la domanda di rimborso?", "quando mi risponderanno?", "hai notizie della pratica 123?",
 ])
-def test_the_requests_are_read_when_the_user_asks_about_them(text):
+def test_without_jev_the_requests_are_read_when_the_words_ask_about_them(text):
     assert read_requests([HumanMessage(text)]).tool_calls[0]["name"] == "list_my_tickets"
 
 
@@ -103,8 +109,26 @@ def test_the_requests_are_read_when_the_user_asks_about_them(text):
     "la mia domanda è come si paga la mensa", "Vorrei presentare la domanda di laurea",
     "Quando scade la domanda per la borsa di studio?",
 ])
-def test_a_new_need_does_not_read_the_requests(text):
+def test_without_jev_a_new_need_does_not_read_the_requests(text):
     assert read_requests([HumanMessage(text)]) is None
+
+
+def test_jev_decides_whether_the_user_asks_about_the_requests(monkeypatch):
+    # le parole non riconoscono la prima frase e riconoscono la seconda: conta la stima di Jev
+    for text, score, read in (("quali richieste mie ci sono?", READ_FROM, True),
+                              ("a che punto sono le mie richieste?", READ_FROM - 0.01, False)):
+        jev = FixedScores({"richieste_inviate": score})
+        monkeypatch.setattr(requests, "jev_requests", jev)
+        assert (read_requests([HumanMessage(text)]) is not None) is read
+        assert jev.received == text
+
+
+def test_jev_is_not_asked_without_a_new_message_of_the_user(monkeypatch):
+    jev = FixedScores({"richieste_inviate": 1.0})
+    monkeypatch.setattr(requests, "jev_requests", jev)
+    for messages in ([], [HumanMessage(" ")], [HumanMessage("le mie richieste?"), AIMessage("Ne hai una.")]):
+        assert read_requests(messages) is None
+    assert jev.received is None
 
 
 def test_the_requests_are_read_once_in_a_turn():
