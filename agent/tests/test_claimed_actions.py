@@ -90,14 +90,14 @@ def test_an_answer_that_ends_the_turn_with_reply_buttons_is_judged():
     assert unbacked_claims(TURN, answer, EMPTY) == ["set_field", "attach_document"]
 
 
-def run(first, second, state):
+def run(first, second, state, messages=TURN):
     seen = []
 
     async def handler(request):
         seen.append(request)
         return SimpleNamespace(result=[first if len(seen) == 1 else second])
 
-    request = SimpleNamespace(messages=TURN, state=state)
+    request = SimpleNamespace(messages=messages, state=state)
     request.override = lambda **changes: SimpleNamespace(**{**vars(request), **changes})
     return asyncio.run(CheckClaims().awrap_model_call(request, handler)), seen
 
@@ -129,6 +129,18 @@ def test_the_first_answer_stays_if_the_model_only_rewrites_what_was_already_in_t
                       {"form_schema": SCHEMA, "form_fields": {"nome": "Mario Rossi"}})
     assert (response.result[-1].text == first.text) is kept
     assert [made["id"] for made in response.result[-1].tool_calls] == ["c1"]
+
+
+@pytest.mark.parametrize("value, calls", [("Mario Rossi", 0), ("Anna Rossi", 1)])
+def test_after_a_kept_answer_the_turn_ends_without_the_model(value, calls):
+    call = {"name": "set_field", "args": {"field_id": "nome", "value": value}, "id": "c1"}
+    state = {"form_schema": SCHEMA, "form_fields": {"nome": "Mario Rossi"}}
+    kept = run(AIMessage("Sì, ti hanno risposto. Ho già inserito il nome."), AIMessage("", tool_calls=[call]), state)[0].result[-1]
+    after = [*TURN, kept, ToolMessage("{}", tool_call_id="c1")]
+    response, seen = run(AIMessage("Mi dici il codice fiscale?"), None, state, after)
+    assert len(seen) == calls and bool(response.result[-1].text) is bool(calls)
+    # al messaggio dopo il modello risponde di nuovo
+    assert len(run(AIMessage("Mi dici il codice fiscale?"), None, state, [*after, HumanMessage("ok")])[1]) == 1
 
 
 def test_a_true_answer_passes_untouched():
