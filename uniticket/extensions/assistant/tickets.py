@@ -21,10 +21,16 @@ MAX_EXCERPT = 300
 # Una conversazione lunga non deve riempire il contesto del modello: gli ultimi messaggi, ognuno accorciato.
 MAX_MESSAGES = 20
 MAX_TEXT = 2000
+# Senza un segno il modello prende un testo tagliato per intero, e all'utente manca la fine: per esempio una scadenza.
+CUT = " […]"
 
 
 def _date(value):
     return value.isoformat() if value else None
+
+
+def _cut(text, limit):
+    return text if len(text) <= limit else text[:limit] + CUT
 
 
 def status(ticket):
@@ -52,7 +58,7 @@ def summary(ticket):
         "unread_from_office": sum(reply.read_date is None for reply in from_office),
     }
     if from_office:
-        data["last_office_message"] = {"date": _date(from_office[-1].created), "text": from_office[-1].text[:MAX_EXCERPT]}
+        data["last_office_message"] = {"date": _date(from_office[-1].created), "text": _cut(from_office[-1].text, MAX_EXCERPT)}
     if ticket.is_closed:
         data["closed"] = _date(ticket.closed_date)
         data["closing_status"] = ticket.get_closing_status_display()
@@ -98,13 +104,13 @@ class UserTicketDetailView(APIView):
             raise Http404
         replies = list(ticket.ticketreply_set.all())
         data = summary(ticket)
-        data["description"] = (ticket.description or "")[:MAX_TEXT]
+        data["description"] = _cut(ticket.description or "", MAX_TEXT)
         data["offices"] = [office.name for office in ticket.get_assigned_to_offices()]
         data["messages_count"] = len(replies)
         data["messages"] = [{
             "from": "ufficio" if reply.structure_id else "utente",
             "subject": reply.subject,
-            "text": reply.text[:MAX_TEXT],
+            "text": _cut(reply.text, MAX_TEXT),
             "date": _date(reply.created),
         } for reply in replies[-MAX_MESSAGES:]]
         return Response(data)

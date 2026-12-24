@@ -224,6 +224,8 @@ answer without leaving it:
 
 When the message asks about the sent requests, the code calls `list_my_tickets` before the model writes
 ([requests.py](../app/agents/requests.py)): left to choose, the model sometimes answered without reading and made up the
+A cut text ends with "[…]": without the sign the model quoted the start of a message as if it were all of it.
+
 requests, their status and their links. Jev says whether the message asks about them, with one call at the start of the
 turn, whatever `INPUT_GUARD` is; if Jev does not answer, a list of usual wordings decides.
 

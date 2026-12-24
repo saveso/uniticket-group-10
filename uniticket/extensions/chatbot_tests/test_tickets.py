@@ -9,7 +9,7 @@ from organizational_area.models import OrganizationalStructure, OrganizationalSt
 from rest_framework.test import APIClient
 from uni_ticket.models import Ticket, TicketAssignment, TicketCategory, TicketCategoryModule, TicketReply
 
-from assistant.tickets import MAX_MESSAGES, MAX_TEXT
+from assistant.tickets import CUT, MAX_EXCERPT, MAX_MESSAGES, MAX_TEXT
 
 
 @override_settings(ROOT_URLCONF="assistant.urls")
@@ -144,7 +144,17 @@ class UserTicketsTests(TestCase):
         self.assertEqual(detail["messages_count"], MAX_MESSAGES + 5)
         self.assertEqual(len(detail["messages"]), MAX_MESSAGES)
         self.assertTrue(detail["messages"][-1]["text"].startswith(f"{MAX_MESSAGES + 4} "))
-        self.assertEqual(len(detail["messages"][0]["text"]), MAX_TEXT)
+        self.assertEqual(len(detail["messages"][0]["text"]), MAX_TEXT + len(CUT))
+
+    def test_a_cut_message_says_it_is_cut(self):
+        ticket = self.ticket(self.user, "mine")
+        text = "x" * MAX_EXCERPT + " entro il 15 gennaio."
+        TicketReply.objects.create(ticket=ticket, owner=self.other, structure=self.structure, subject="Ricevuta", text=text)
+
+        detail = self.client.get("/api/assistant/tickets/mine/").json()
+
+        self.assertEqual(detail["last_office_message"]["text"], "x" * MAX_EXCERPT + CUT)
+        self.assertEqual(detail["messages"][0]["text"], text)
 
     def test_the_ticket_of_someone_else_does_not_exist(self):
         self.ticket(self.other, "theirs")

@@ -30,6 +30,8 @@ async def list_my_tickets(runtime: ToolRuntime[ConversationContext], only_open: 
 
     Usare quando l'utente chiede delle sue richieste già inviate: a che punto sono, se gli hanno
     risposto, perché sono state chiuse. Non serve per cercare un modulo da compilare.
+    Un messaggio dell'ufficio che finisce con […] è tagliato: prima di rispondere leggilo intero con get_my_ticket,
+    perché alla fine può esserci cosa fare o una scadenza.
 
     Args:
         only_open: True per avere solo le richieste non ancora chiuse.
@@ -41,7 +43,8 @@ async def list_my_tickets(runtime: ToolRuntime[ConversationContext], only_open: 
 async def get_my_ticket(code: str, runtime: ToolRuntime[ConversationContext]) -> dict:
     """Legge una richiesta già inviata dall'utente, con la descrizione e gli ultimi messaggi tra l'utente e l'ufficio.
 
-    Usare quando serve il testo completo di una risposta dell'ufficio o la conversazione di una richiesta.
+    Usare quando serve il testo completo di una risposta dell'ufficio o la conversazione di una richiesta. Se anche qui un
+    messaggio finisce con […], di' all'utente che continua nella pagina della richiesta.
 
     Args:
         code: Il codice della richiesta, come lo dà list_my_tickets.
