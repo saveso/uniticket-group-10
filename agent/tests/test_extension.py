@@ -1,13 +1,17 @@
 """L'ingresso dell'estensione del browser: il modulo arriva dalla pagina, il cookie di uniTicket non serve."""
 
 import asyncio
+import json
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from app import main
 from app.client.api import FormSchema, UniTicketAPI
 from app.client.page import PageClient
+from app.client.page_search import PageSearch
+from helpers import ids, make_category
 
 FORM = {"category_id": 7, "module_id": 7, "name": "Prova", "structure_name": "ICT", "fields": [
     {"id": "oggetto", "label": "Oggetto", "type": "text", "required": True, "constraints": {"max_length": 5, "min_length": 2},
@@ -53,6 +57,52 @@ def test_missing_and_wrong_values_are_told_apart():
     assert [error.field for error in validate({"oggetto": "x", "sede": "B", "eta": "-1"}).errors] == ["oggetto", "eta", "sede"]
 
 
+CATALOG = [make_category(1, "Wi-Fi", structure_id=1, structure_name="ICT"),
+           make_category(2, "Visita al museo", structure_id=2, structure_name="Museo"),
+           make_category(3, "Visita ai laboratori", structure_id=1, structure_name="ICT")]
+
+
+def fake_search(sent):
+    """Un modello di embedding finto: una dimensione per parola, quindi è vicino chi ha le stesse parole."""
+    words = ["wi-fi", "visita", "museo", "laboratori"]
+
+    def handler(request):
+        texts = json.loads(request.content)["input"]
+        sent.append(texts)
+        return httpx.Response(200, json={"embeddings": [[float(word in text.lower()) for word in words] for text in texts]})
+
+    return PageSearch("http://ollama", httpx.MockTransport(handler))
+
+
+def test_the_catalogue_of_the_page_is_searched_by_meaning():
+    sent = []
+    client = PageClient(None, CATALOG, fake_search(sent))
+
+    async def run():
+        first = await client.search_ticket_categories("visita museo")
+        second = await client.search_ticket_categories("visita museo", excluded_category_ids=[2])
+        third = await client.search_ticket_categories("visita museo", structure_ids=[1])
+        return first, second, third
+
+    first, second, third = asyncio.run(run())
+    assert ids(first) == [2, 3, 1]
+    assert ids(second) == ids(third) == [3, 1]
+    # i vettori del catalogo si calcolano una volta sola, con lo stesso testo che indicizza uniTicket
+    assert sent == [["Wi-Fi\n", "Visita al museo\n", "Visita ai laboratori\n"], *[["query: visita museo"]] * 3]
+    assert [structure.name for structure in asyncio.run(client.get_structures())] == ["ICT", "Museo"]
+
+
+def test_without_a_catalogue_the_search_says_that_it_does_not_work():
+    with pytest.raises(ValueError):
+        asyncio.run(PageClient().search_ticket_categories("wifi"))
+    assert asyncio.run(PageClient(None, []).search_ticket_categories("wifi")) == []
+
+
+def test_sent_requests_are_not_read_and_trying_again_is_useless():
+    result = asyncio.run(PageClient().get_user_tickets())
+    assert "Dashboard" in result["error"] and asyncio.run(PageClient().get_user_ticket("x")) == result
+
+
 def test_the_entry_is_closed_unless_it_is_turned_on(monkeypatch):
     monkeypatch.delenv("EXTENSION_ENABLED", raising=False)
     client = TestClient(main.app)
@@ -83,6 +133,7 @@ def test_a_message_from_the_extension_uses_the_form_of_the_page(monkeypatch):
     assert (context.category_id, context.user.first_name) == (7, "Mario")
     assert asyncio.run(context.uniticket.get_form_schema(7)).fields[0].id == "oggetto"
     assert client.post("/extension/conversation", json={**BODY, "form_schema": {"fields": "?"}}).status_code == 422
+    assert client.post("/extension/conversation", json={**BODY, "catalog": [{"id": "?"}]}).status_code == 422
 
 
 def test_the_usual_entry_still_wants_the_session():

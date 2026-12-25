@@ -18,14 +18,14 @@ export interface PageUser {
   email: string;
 }
 
-const text = (el: Element | null | undefined) =>
+export const text = (el: Element | null | undefined) =>
   (el?.textContent ?? "").split(/\s+/).filter(Boolean).join(" ");
 
 /**
  * Un numero per la tipologia, ricavato dal suo indirizzo (FNV-1a su 31 bit): la pagina non dice quello di uniTicket, e
  * all'agente serve solo che la stessa tipologia abbia sempre lo stesso numero.
  */
-export function categoryId(structure: string, category: string): number {
+export function categoryId(structure: string, category = ""): number {
   let hash = 0x811c9dc5;
   for (const byte of new TextEncoder().encode(`${structure}/${category}`))
     hash = Math.imul(hash ^ byte, 0x01000193);
@@ -74,6 +74,10 @@ export function markForm(doc: Document = document): void {
   marker.dataset.categoryId = String(open.id);
   host.prepend(marker);
 }
+
+/** Il link per scegliere una nuova richiesta: da lì parte la lettura del catalogo. */
+export const newTicketUrl = (doc: Document = document): string | null =>
+  doc.querySelector<HTMLAnchorElement>('nav a[href$="/new/"]')?.href ?? null;
 
 /** Il link alla pagina dell'utente: c'è solo dopo l'accesso. */
 export const accountUrl = (doc: Document = document): string | null =>

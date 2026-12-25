@@ -7,8 +7,14 @@ import { ChatThread } from "./chat-thread";
 import { MemorySettings } from "./memory-settings";
 
 /** Mostra launcher e pannello ridimensionabile, gestendo apertura, focus e nuova chat. */
-export function Widget() {
-  const [open, setOpen] = useState(false);
+export function Widget({
+  initiallyOpen = false,
+  onOpenChange,
+}: {
+  initiallyOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
   const [settings, setSettings] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
@@ -20,6 +26,7 @@ export function Widget() {
   useEffect(() => {
     if (open) panel.current?.querySelector("textarea")?.focus();
   }, [open]);
+  useEffect(() => onOpenChange?.(open), [open, onOpenChange]);
   const close = () => {
     setOpen(false);
     launcher.current?.focus();

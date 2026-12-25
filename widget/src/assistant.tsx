@@ -34,6 +34,9 @@ export interface AssistantOptions {
   language?: string;
   /** Chi risponde alle richieste del widget al posto di Django, per esempio l'estensione del browser. */
   request?: typeof fetch;
+  /** Se la chat parte aperta, per chi rimonta il widget a ogni pagina. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 type AssistantProps = AssistantOptions & {
@@ -54,6 +57,8 @@ function AssistantSession({
   apiUrl = "/api/assistant",
   csrfToken = "",
   request: ownRequest,
+  open,
+  onOpenChange,
   children,
 }: AssistantProps) {
   const t = useI18n();
@@ -104,6 +109,8 @@ function AssistantSession({
         url={url.href}
         request={request}
         initialThreadId={threadId}
+        open={open}
+        onOpenChange={onOpenChange}
       >
         {children}
       </ActiveAssistantSession>
@@ -115,11 +122,15 @@ function ActiveAssistantSession({
   url,
   request,
   initialThreadId,
+  open,
+  onOpenChange,
   children,
 }: {
   url: string;
   request: typeof fetch;
   initialThreadId: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   children?: ReactNode;
 }) {
   const [threadId, setThreadId] = useState(initialThreadId);
@@ -227,7 +238,7 @@ function ActiveAssistantSession({
       <DocumentContext.Provider value={documentState}>
         <MemoryContext.Provider value={memory}>
           {children}
-          <Widget />
+          <Widget initiallyOpen={open} onOpenChange={onOpenChange} />
         </MemoryContext.Provider>
       </DocumentContext.Provider>
     </AssistantRuntimeProvider>

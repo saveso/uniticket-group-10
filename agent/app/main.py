@@ -5,19 +5,21 @@ import logging
 import os
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from typing import Any
+from typing import Annotated, Any
 
 from ag_ui.core import RunAgentInput
 from ag_ui.encoder import EventEncoder
 from fastapi import Depends, FastAPI, HTTPException, Header, Request
 from fastapi.responses import StreamingResponse
 from langgraph.checkpoint.memory import InMemorySaver
+from pydantic import Field, TypeAdapter
 
-from .client.api import FormSchema, UniTicketAPI
+from .client.api import FormSchema, TicketCategory, UniTicketAPI
 from .client.client import UniTicketClient
 from .conversations import DAY, ConversationStore, open_store, retention_days, shown_messages
 from .client.context import ConversationContext
 from .client.page import PageClient
+from .client.page_search import PageSearch
 from .ag_ui.mapper import map_conversation_context
 
 from .graph import create_graph
@@ -140,6 +142,11 @@ async def saved_messages(thread_id: str) -> dict[str, Any]:
     return {"messages": shown_messages((snapshot.values or {}).get("messages", []))}
 
 
+# I vettori del catalogo restano tra una richiesta e l'altra. Un catalogo più lungo di così non è di uniTicket.
+page_search = PageSearch()
+catalog_adapter = TypeAdapter(Annotated[list[TicketCategory], Field(max_length=2000)])
+
+
 def require_extension() -> None:
     """L'ingresso dell'estensione non ha un accesso: è spento, si accende solo per provarla sul proprio PC."""
     if os.getenv("EXTENSION_ENABLED", "") != "1":
@@ -148,14 +155,15 @@ def require_extension() -> None:
 
 @app.post("/extension/conversation", dependencies=[Depends(require_extension)])
 async def run_agent_for_extension(input_data: RunAgentInput, request: Request):
-    """Come /conversation, ma il modulo aperto lo manda l'estensione del browser e il cookie di uniTicket non serve."""
+    """Come /conversation, ma modulo e catalogo li manda l'estensione del browser e il cookie di uniTicket non serve."""
     request_data = await request.json()
-    form = request_data.get("form_schema")
+    form, catalog = request_data.get("form_schema"), request_data.get("catalog")
     try:
-        page = PageClient(FormSchema.model_validate(form) if form is not None else None)
+        page = PageClient(FormSchema.model_validate(form) if form is not None else None,
+                          catalog_adapter.validate_python(catalog) if catalog is not None else None, page_search)
     except ValueError as error:
-        logger.warning("Il modulo mandato dall'estensione non è valido: %s", error)
-        raise HTTPException(status_code=422, detail="Invalid form schema") from error
+        logger.warning("Il modulo o il catalogo mandato dall'estensione non è valido: %s", error)
+        raise HTTPException(status_code=422, detail="Invalid page data") from error
     return await answer(input_data, request, request_data, lambda: page)
 
 

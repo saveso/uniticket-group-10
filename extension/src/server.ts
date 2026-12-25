@@ -1,4 +1,5 @@
 import type { AgentFetch } from "./agent";
+import type { Category } from "./catalog";
 import type { OpenForm, PageUser } from "./page";
 
 /** L'ultima conversazione, e di chi è: sullo stesso browser può entrare un'altra persona. */
@@ -11,11 +12,17 @@ export interface SavedThread {
 export interface Backend {
   agent: AgentFetch;
   form: () => OpenForm | null;
+  /** Le richieste che l'utente può aprire; null se non si riescono a leggere. */
+  catalog: () => Promise<Category[] | null>;
   user: () => Promise<PageUser>;
   loadThread: () => Promise<SavedThread | null>;
   saveThread: (thread: SavedThread) => Promise<void>;
   now?: () => number;
 }
+
+/** Di chi sono i dati tenuti nel browser. */
+export const ownerOf = ({ first_name, last_name, email }: PageUser) =>
+  [first_name, last_name, email].join("|");
 
 export const THREAD_LIFE = 12 * 60 * 60 * 1000;
 const MESSAGES = /^\/api\/assistant\/thread\/([0-9a-f-]{36})\/messages\/$/;
@@ -32,15 +39,13 @@ const json = (data: unknown, status = 200) =>
 export function createBackend({
   agent,
   form,
+  catalog,
   user,
   loadThread,
   saveThread,
   now = Date.now,
 }: Backend): typeof fetch {
-  const owner = async () => {
-    const { first_name, last_name, email } = await user();
-    return [first_name, last_name, email].join("|");
-  };
+  const owner = async () => ownerOf(await user());
   const use = async (id: string) => saveThread({ id, owner: await owner(), usedAt: now() });
 
   return async (input, init) => {
@@ -66,7 +71,12 @@ export function createBackend({
     if (path === "/api/assistant") {
       const body = JSON.parse(String(init?.body ?? "{}"));
       await use(body.threadId);
-      const extra = { user: { ...(await user()), memory: NO_MEMORY }, form_schema: form() };
+      const extra = {
+        user: { ...(await user()), memory: NO_MEMORY },
+        // shortcut: il catalogo (50 KB) parte con ogni messaggio; con un agente lontano, mandarlo solo se non lo ha già
+        catalog: await catalog(),
+        form_schema: form(),
+      };
       return agent(
         {
           path: "/extension/conversation",

@@ -1,6 +1,7 @@
 """uniTicket come lo vede l'estensione del browser: i dati letti dalla pagina, senza sessione e senza chiamate a uniTicket.
 
-Il cookie dell'utente resta nel browser: l'estensione manda il modulo aperto insieme a ogni messaggio.
+Il cookie dell'utente resta nel browser: l'estensione manda, insieme a ogni messaggio, il modulo aperto e il catalogo dei
+moduli che l'utente può aprire.
 """
 
 import re
@@ -9,10 +10,13 @@ from typing import Any
 from ..forms.values import field_value, is_empty
 from .api import (FieldValidationError, FormField, FormSchema, FormValidationResult, Structure, TicketCategory,
                   UniTicketAPI)
+from .page_search import PageSearch
 
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 # Quello che l'utente aggiunge nella pagina, o che non vede: qui non si controlla.
 NOT_CHECKED = ("file", "array", "hidden")
+NO_USER_TICKETS = {"error": "Da qui l'assistente non può leggere le richieste già inviate, e riprovare non serve: di' "
+                            "all'utente che le trova nella Dashboard di uniTicket, con lo stato e le risposte."}
 
 
 def _number(value: Any) -> float | None:
@@ -48,8 +52,9 @@ def _problem(field: FormField, value: Any) -> str | None:
 class PageClient(UniTicketAPI):
     """Risponde con il modulo aperto nella pagina. Quello che la pagina non dice è un ValueError, che i tool spiegano."""
 
-    def __init__(self, form: FormSchema | None = None):
-        self._form = form
+    def __init__(self, form: FormSchema | None = None, catalog: list[TicketCategory] | None = None,
+                 search: PageSearch | None = None):
+        self._form, self._catalog, self._search = form, catalog, search or PageSearch()
 
     async def __aenter__(self):
         return self
@@ -76,19 +81,26 @@ class PageClient(UniTicketAPI):
                 errors.append(FieldValidationError(field=field.id, code="invalid", message=message))
         return FormValidationResult(valid=not missing and not errors, missing_fields=missing, errors=errors)
 
-    # shortcut: il catalogo e le richieste già inviate arrivano con il prossimo passo del prototipo
-    async def get_structures(self) -> list[Structure]:
-        raise ValueError("L'estensione non legge ancora il catalogo")
-
     async def get_ticket_categories(self) -> list[TicketCategory]:
-        raise ValueError("L'estensione non legge ancora il catalogo")
+        if self._catalog is None:
+            raise ValueError("L'estensione non è riuscita a leggere il catalogo")
+        return self._catalog
+
+    async def get_structures(self) -> list[Structure]:
+        names = {category.structure_id: category.structure_name for category in await self.get_ticket_categories()}
+        return [Structure(id=structure_id, name=name, description=None) for structure_id, name in names.items()]
 
     async def search_ticket_categories(self, query: str, excluded_category_ids: list[int] | None = None,
                                        structure_ids: list[int] | None = None) -> list[TicketCategory]:
-        raise ValueError("L'estensione non legge ancora il catalogo")
+        return await self._search.rank(query, [
+            category for category in await self.get_ticket_categories()
+            if category.id not in (excluded_category_ids or ())
+            and (not structure_ids or category.structure_id in structure_ids)
+        ])
 
+    # shortcut: le richieste già inviate stanno nelle pagine dell'utente; se servono, le leggerà l'estensione
     async def get_user_tickets(self, open_only: bool = False) -> dict[str, Any]:
-        raise ValueError("L'estensione non legge ancora le richieste inviate")
+        return NO_USER_TICKETS
 
     async def get_user_ticket(self, code: str) -> dict[str, Any]:
-        raise ValueError("L'estensione non legge ancora le richieste inviate")
+        return NO_USER_TICKETS
