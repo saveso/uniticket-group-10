@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="it"><body>
+<nav><a class="nav-link" href="/account/"><span>Account</span></a></nav>
+<div class="title-div"><div><h2><span>Richiesta di prova</span></h2>
+<h5 class="text-muted">Servizi Didattici - Una descrizione - con un trattino</h5></div></div>
+<div class="it-card-body">
+<form method="post" enctype="multipart/form-data" novalidate>
+  <div class="alert"><span><label for="id_condizioni_field_id">Dichiaro di aver letto:</label></span> *
+    <input type="checkbox" name="condizioni_field_id" required id="id_condizioni_field_id"></div>
+  <div><b><label for="id_ticket_subject">Oggetto della Richiesta:</label></b> *
+    <input type="text" name="ticket_subject" value="Richiesta di prova" maxlength="255" minlength="1" required id="id_ticket_subject"></div>
+  <input type="hidden" name="destinatario" value="" id="id_destinatario">
+  <div><b><label for="id_dal">Dal:</label></b> * <input type="date" name="dal" required id="id_dal"></div>
+  <div><b><label for="id_ora_dell&#x27;evento">Ora dell&#x27;evento:</label></b>
+    <div class="uniticket-datetimepicker-wrapper"><input type="text" name="ora_dell&#x27;evento" class="form-control uniticket-datetimepicker" id="id_ora_dell&#x27;evento"></div></div>
+  <div><b><label for="id_cellulare">Cellulare:</label></b> * <input type="number" name="cellulare" step="1" required id="id_cellulare"></div>
+  <div><b><label for="id_email">Email:</label></b> <input type="email" name="email" value="a@b.it" id="id_email"></div>
+  <div><b><label for="id_corso">Corso:</label></b> * <div class="select-wrapper"><select name="corso" required id="id_corso">
+    <option value="" selected>Scegli una opzione</option><option value=" Fisica"> Fisica</option><option value=" Fisica"> Fisica</option></select></div></div>
+  <div><b><label>Sede:</label></b> *
+    <div><input type="radio" name="sede" value="Interna" required id="id_sede_0"><label for="id_sede_0"> Interna </label></div>
+    <div><input type="radio" name="sede" value="Esterna" required checked id="id_sede_1"><label for="id_sede_1"> Esterna </label></div></div>
+  <div><b><label>Classi:</label></b> *
+    <div id="id_classi"><div><label for="id_classi_0"><input type="checkbox" name="classi" value="IV" id="id_classi_0"> classe IV</label></div></div></div>
+  <div><b><label for="id_esami">Esami:</label></b> *
+    <div id="formset-template-esami" style="display:none"><table><tr><th><label for="id_esami-NNNNN-voto">Voto:</label></th>
+      <td><input type="text" name="esami-NNNNN-voto" id="id_esami-NNNNN-voto"></td></tr></table></div>
+    <input type="hidden" name="esami-TOTAL_FORMS" value="1" id="id_esami-TOTAL_FORMS">
+    <input type="hidden" name="esami-INITIAL_FORMS" value="0" id="id_esami-INITIAL_FORMS">
+    <table><tr><th><label for="id_esami-0-voto">Voto:</label></th><td><input type="text" name="esami-0-voto" id="id_esami-0-voto"></td></tr></table></div>
+  <div><b><label for="id_allegato">Allegato:</label></b> <input type="file" name="allegato" id="id_allegato"></div>
+  <input type="hidden" name="csrfmiddlewaretoken" value="segreto">
+  <input type="submit" id="submitForm" name="confirm_submit" value="Si, procedi">
+  <input type="checkbox" id="compiled_by_user" name="compiled_by_user" checked><label for="compiled_by_user">Tieni traccia</label>
+</form></div>
+</body></html>

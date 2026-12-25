@@ -32,6 +32,8 @@ export interface AssistantOptions {
   apiUrl?: string;
   csrfToken?: string;
   language?: string;
+  /** Chi risponde alle richieste del widget al posto di Django, per esempio l'estensione del browser. */
+  request?: typeof fetch;
 }
 
 type AssistantProps = AssistantOptions & {
@@ -48,9 +50,17 @@ export function Assistant({ language = "it", children, ...options }: AssistantPr
   );
 }
 
-function AssistantSession({ apiUrl = "/api/assistant", csrfToken = "", children }: AssistantProps) {
+function AssistantSession({
+  apiUrl = "/api/assistant",
+  csrfToken = "",
+  request: ownRequest,
+  children,
+}: AssistantProps) {
   const t = useI18n();
-  const request = useMemo(() => createDjangoFetch(csrfToken), [csrfToken]);
+  const request = useMemo(
+    () => ownRequest ?? createDjangoFetch(csrfToken),
+    [ownRequest, csrfToken],
+  );
 
   const url = useMemo(() => new URL(apiUrl, window.location.href), [apiUrl]);
 

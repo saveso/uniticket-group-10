@@ -1,0 +1,46 @@
+# Per provare l'estensione: l'uniTicket originale, senza le nostre aggiunte, e un agente che la accetta.
+# È separato dallo stack di sempre (altro nome, altre porte, altri dati). Serve l'immagine uniticket-uniticket dello stack.
+#   docker compose --env-file .env -f extension/dev/docker-compose.yml up -d --build
+name: uniticket-estensione
+
+services:
+  uniticket:
+    image: uniticket-uniticket
+    pull_policy: never
+    environment:
+      PYTHONPATH: /prova:/app/uniticket
+      DJANGO_SETTINGS_MODULE: settings_prova
+    volumes:
+      - ./settings.py:/prova/settings_prova.py:ro
+      - ../../uniticket/config/settingslocal.py:/app/uniticket/uni_ticket_project/settingslocal.py:ro
+      - ../../uniticket/dumps:/dumps:ro
+      - uniticket-data:/data
+    working_dir: /app/uniticket
+    command: >
+      sh -c "
+      python manage.py migrate --noinput &&
+      python manage.py shell -c \"from django.core.management import call_command;
+      from uni_ticket.models import TicketCategory;
+      TicketCategory.objects.exists() or call_command('loaddata', '/dumps/local_conf.json')\" &&
+      python manage.py collectstatic --noinput &&
+      python manage.py runserver 0.0.0.0:8000
+      "
+    ports:
+      - "127.0.0.1:8100:8000"
+
+  agent:
+    extends:
+      file: ../../docker-compose.yml
+      service: agent
+    depends_on: !reset []
+    environment:
+      # l'ingresso dell'estensione non ha un accesso: acceso solo qui, e solo su questo PC
+      EXTENSION_ENABLED: "1"
+      # le conversazioni di prova restano in memoria
+      AGENT_DB_PATH: ""
+    volumes: !reset []
+    ports:
+      - "127.0.0.1:18020:8001"
+
+volumes:
+  uniticket-data:

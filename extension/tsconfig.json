@@ -1,0 +1,7 @@
+{
+  "extends": "../widget/tsconfig.json",
+  "compilerOptions": {
+    "types": ["chrome", "node"]
+  },
+  "include": ["src"]
+}

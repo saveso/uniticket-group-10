@@ -3,7 +3,9 @@
 import asyncio
 import logging
 import os
-from contextlib import asynccontextmanager
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from typing import Any
 
 from ag_ui.core import RunAgentInput
 from ag_ui.encoder import EventEncoder
@@ -11,9 +13,11 @@ from fastapi import Depends, FastAPI, HTTPException, Header, Request
 from fastapi.responses import StreamingResponse
 from langgraph.checkpoint.memory import InMemorySaver
 
+from .client.api import FormSchema, UniTicketAPI
 from .client.client import UniTicketClient
 from .conversations import DAY, ConversationStore, open_store, retention_days, shown_messages
 from .client.context import ConversationContext
+from .client.page import PageClient
 from .ag_ui.mapper import map_conversation_context
 
 from .graph import create_graph
@@ -84,6 +88,12 @@ def require_session_cookie(cookie: str = Header(alias="Cookie")) -> str:
 
 @app.post("/conversation")
 async def run_agent(input_data: RunAgentInput, request: Request, session_cookie: str = Depends(require_session_cookie)):
+    return await answer(input_data, request, await request.json(),
+                        lambda: UniTicketClient(session_cookie=session_cookie))
+
+
+async def answer(input_data: RunAgentInput, request: Request, request_data: dict[str, Any],
+                 open_uniticket: Callable[[], AbstractAsyncContextManager[UniTicketAPI]]) -> StreamingResponse:
     # Based on the official ag_ui_langgraph endpoint implementation:
     # https://github.com/ag-ui-protocol/ag-ui/blob/main/integrations/langgraph/python/ag_ui_langgraph/endpoint.py
     # Praticamente fanno una roba strana, prendono l'istanza di base, e per ogni richiesta clonano l'agente...? 
@@ -91,8 +101,6 @@ async def run_agent(input_data: RunAgentInput, request: Request, session_cookie:
 
     accept_header = request.headers.get("accept")
     encoder = EventEncoder(accept=accept_header)
-
-    request_data = await request.json()
 
     client_state = input_data.state if isinstance(input_data.state, dict) else {}
 
@@ -111,7 +119,7 @@ async def run_agent(input_data: RunAgentInput, request: Request, session_cookie:
         await store.touch(input_data.thread_id)
 
     async def event_generator():
-        async with UniTicketClient(session_cookie=session_cookie) as client:
+        async with open_uniticket() as client:
             ctx = ConversationContext(uniticket=client, **context)
 
             request_agent = agent.for_request(ctx) # Clona agent e le assegna il context
@@ -124,8 +132,36 @@ async def run_agent(input_data: RunAgentInput, request: Request, session_cookie:
 @app.get("/conversation/{thread_id}/messages")
 async def conversation_messages(thread_id: str, session_cookie: str = Depends(require_session_cookie)):
     """I messaggi di una conversazione salvata, per il widget che la riprende. Chi può leggerla lo controlla Django."""
+    return await saved_messages(thread_id)
+
+
+async def saved_messages(thread_id: str) -> dict[str, Any]:
     snapshot = await agent.graph.aget_state({"configurable": {"thread_id": thread_id}})
     return {"messages": shown_messages((snapshot.values or {}).get("messages", []))}
+
+
+def require_extension() -> None:
+    """L'ingresso dell'estensione non ha un accesso: è spento, si accende solo per provarla sul proprio PC."""
+    if os.getenv("EXTENSION_ENABLED", "") != "1":
+        raise HTTPException(status_code=404)
+
+
+@app.post("/extension/conversation", dependencies=[Depends(require_extension)])
+async def run_agent_for_extension(input_data: RunAgentInput, request: Request):
+    """Come /conversation, ma il modulo aperto lo manda l'estensione del browser e il cookie di uniTicket non serve."""
+    request_data = await request.json()
+    form = request_data.get("form_schema")
+    try:
+        page = PageClient(FormSchema.model_validate(form) if form is not None else None)
+    except ValueError as error:
+        logger.warning("Il modulo mandato dall'estensione non è valido: %s", error)
+        raise HTTPException(status_code=422, detail="Invalid form schema") from error
+    return await answer(input_data, request, request_data, lambda: page)
+
+
+@app.get("/extension/conversation/{thread_id}/messages", dependencies=[Depends(require_extension)])
+async def conversation_messages_for_extension(thread_id: str):
+    return await saved_messages(thread_id)
 
 
 @app.get("/health")
