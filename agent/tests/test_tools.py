@@ -754,6 +754,20 @@ def test_finding_stops_asking_when_no_match_stays_the_most_probable(find_graph, 
     assert second == {"action": "NO_MATCH", "categories": []}
 
 
+def test_finding_shows_every_version_of_a_form_when_the_model_leaves_one_out(find_graph, monkeypatch):
+    class LeavesOneOut(FirstCandidateModel):
+        def estimate(self, query, candidates):
+            return Estimate(categories=[(candidates[0], 0.5), (candidates[1], 0.4), (candidates[2], 0.1)])
+
+    monkeypatch.setattr(tools, "decision_model", LeavesOneOut())
+    found = [make_category(i, f"Riconoscimento esami - {name}", structure_id=i)
+             for i, name in enumerate(["DISCAG", "DIMES", "DiCTC"], start=1)]
+
+    decision, _ = run_find(find_graph, found)
+
+    assert [category["id"] for category in decision["categories"]] == [1, 2, 3]
+
+
 def test_set_field_uses_the_schema_already_read_in_the_turn():
     """Lo schema che il grafo ha messo nello state basta: uniTicket non viene richiamato per ogni campo."""
     client = Mock(spec=UniTicketAPI)
