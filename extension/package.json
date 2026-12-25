@@ -6,6 +6,7 @@
   "scripts": {
     "type-check": "tsc --noEmit",
     "build": "npm run type-check && node scripts/build.mjs",
+    "build:unical": "npm run type-check && node scripts/build.mjs unical",
     "test": "node --import tsx --test tests/*.test.mjs"
   },
   "devDependencies": {

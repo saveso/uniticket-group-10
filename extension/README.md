@@ -24,6 +24,14 @@ Per spegnere: `docker compose -f extension/dev/docker-compose.yml down` (con `-v
 
 Gli indirizzi dell'agente e dei siti stanno in `config.json`; dopo una modifica rifai la build.
 
+### Sul sito vero
+
+`npm run build:unical` legge `config.unical.json` e fa `extension/dist-unical`, che parte solo su `https://ticket.unical.it`.
+L'agente resta quello sul PC, quindi l'ambiente di prova va acceso. Le due estensioni possono stare insieme in Chrome.
+
+Lì nome, cognome, email e messaggi sono quelli veri e arrivano al modello scelto nel `.env`; una richiesta inviata arriva
+all'ufficio.
+
 ## Come funziona
 
 | File | Cosa fa |
@@ -55,7 +63,7 @@ le richieste aperte a tutti, che uniTicket non mette negli elenchi.
 ## Limiti
 
 - Non legge le richieste già inviate: l'assistente rimanda alla Dashboard.
-- Documenti allegati alla chat e memoria dei dati non ci sono: la chat lo dice.
+- Documenti allegati alla chat e memoria dei dati non ci sono ancora: i loro pulsanti sono nascosti.
 - Il controllo finale è fatto con i vincoli scritti nella pagina; uniTicket ricontrolla tutto all'invio.
 - L'ingresso dell'agente non ha un accesso: prima di metterlo su un server ne serve uno.
 - Se uniTicket cambia l'HTML dei moduli, `src/schema.ts` va aggiornato.

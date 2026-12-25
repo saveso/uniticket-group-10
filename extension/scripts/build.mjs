@@ -1,20 +1,23 @@
-// Costruisce dist/, la cartella da caricare in Chrome. Agente e siti si cambiano in config.json.
+// Costruisce la cartella da caricare in Chrome. Agente e siti stanno in config.json, che fa dist/; con un nome si usa
+// un'altra configurazione: `node scripts/build.mjs unical` legge config.unical.json e fa dist-unical/.
 import { build } from "esbuild";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = async (name) => JSON.parse(await readFile(`${root}${name}`, "utf8"));
-const { agent, sites } = await read("config.json");
+const target = process.argv[2];
+const { name, agent, sites } = await read(target ? `config.${target}.json` : "config.json");
+const out = target ? `dist-${target}` : "dist";
 const { version } = await read("package.json");
 
-await rm(`${root}dist`, { recursive: true, force: true });
-await mkdir(`${root}dist`, { recursive: true });
+await rm(`${root}${out}`, { recursive: true, force: true });
+await mkdir(`${root}${out}`, { recursive: true });
 
 await build({
   absWorkingDir: root,
   entryPoints: { content: "src/content.ts", background: "src/background.ts" },
-  outdir: "dist",
+  outdir: out,
   bundle: true,
   format: "iife",
   platform: "browser",
@@ -32,7 +35,7 @@ await build({
 
 const manifest = {
   manifest_version: 3,
-  name: "Assistente uniTicket (prototipo)",
+  name,
   description:
     "Prototipo non ufficiale: aiuta a compilare i moduli di uniTicket. Non invia mai la richiesta.",
   version,
@@ -43,4 +46,4 @@ const manifest = {
     { matches: sites, js: ["content.js"], css: ["content.css"], run_at: "document_idle" },
   ],
 };
-await writeFile(`${root}dist/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
+await writeFile(`${root}${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);

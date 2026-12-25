@@ -62,6 +62,8 @@ export async function sendToAgent(
 }
 
 export type DocumentState = {
+  /** Se c'è chi legge i documenti: senza, il pulsante per allegarli non si mostra. */
+  enabled: boolean;
   attached: PendingDocument | null;
   reading: boolean;
   error: string;
@@ -72,6 +74,7 @@ export type DocumentState = {
 };
 
 export const DocumentContext = createContext<DocumentState>({
+  enabled: true,
   attached: null,
   reading: false,
   error: "",

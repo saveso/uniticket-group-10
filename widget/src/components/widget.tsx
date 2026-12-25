@@ -10,9 +10,11 @@ import { MemorySettings } from "./memory-settings";
 export function Widget({
   initiallyOpen = false,
   onOpenChange,
+  memory = true,
 }: {
   initiallyOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
+  memory?: boolean;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const [settings, setSettings] = useState(false);
@@ -61,16 +63,18 @@ export function Widget({
         <header className="assistant-header">
           <h2 id={titleId}>{t("Assistente UniTicket")}</h2>
           <div className="assistant-header-actions">
-            <button
-              type="button"
-              className="assistant-header-button"
-              aria-label={t("Impostazioni")}
-              title={t("Impostazioni")}
-              aria-pressed={settings}
-              onClick={() => setSettings((shown) => !shown)}
-            >
-              <Settings aria-hidden="true" />
-            </button>
+            {memory && (
+              <button
+                type="button"
+                className="assistant-header-button"
+                aria-label={t("Impostazioni")}
+                title={t("Impostazioni")}
+                aria-pressed={settings}
+                onClick={() => setSettings((shown) => !shown)}
+              >
+                <Settings aria-hidden="true" />
+              </button>
+            )}
             <ThreadListPrimitive.New
               className="assistant-header-button"
               aria-label={t("Nuova chat")}

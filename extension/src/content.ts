@@ -65,6 +65,9 @@ function start(account: string) {
   mountAssistantWidget(root, {
     request,
     language: document.documentElement.lang || "it",
+    // qui non c'è ancora chi legge i documenti e ricorda i dati (server.ts risponde 501)
+    documents: false,
+    memory: false,
     open: sessionStorage.getItem(OPEN) === "1",
     onOpenChange: (open) => {
       sessionStorage.setItem(OPEN, open ? "1" : "0");

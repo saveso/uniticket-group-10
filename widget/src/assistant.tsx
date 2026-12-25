@@ -37,6 +37,9 @@ export interface AssistantOptions {
   /** Se la chat parte aperta, per chi rimonta il widget a ogni pagina. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Falso se chi risponde al widget non legge i documenti o non ricorda i dati: i loro pulsanti non si mostrano. */
+  documents?: boolean;
+  memory?: boolean;
 }
 
 type AssistantProps = AssistantOptions & {
@@ -59,6 +62,8 @@ function AssistantSession({
   request: ownRequest,
   open,
   onOpenChange,
+  documents,
+  memory,
   children,
 }: AssistantProps) {
   const t = useI18n();
@@ -111,6 +116,8 @@ function AssistantSession({
         initialThreadId={threadId}
         open={open}
         onOpenChange={onOpenChange}
+        documents={documents}
+        memory={memory}
       >
         {children}
       </ActiveAssistantSession>
@@ -124,6 +131,8 @@ function ActiveAssistantSession({
   initialThreadId,
   open,
   onOpenChange,
+  documents = true,
+  memory: memoryShown = true,
   children,
 }: {
   url: string;
@@ -131,6 +140,8 @@ function ActiveAssistantSession({
   initialThreadId: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  documents?: boolean;
+  memory?: boolean;
   children?: ReactNode;
 }) {
   const [threadId, setThreadId] = useState(initialThreadId);
@@ -148,6 +159,7 @@ function ActiveAssistantSession({
 
   const documentState = useMemo<DocumentState>(
     () => ({
+      enabled: documents,
       attached,
       reading,
       error: documentError,
@@ -164,7 +176,7 @@ function ActiveAssistantSession({
       remove: () => setAttached(null),
       sentFile: () => sentFileRef.current,
     }),
-    [attached, reading, documentError, request],
+    [documents, attached, reading, documentError, request],
   );
 
   const formStateRef = useRef<FormSyncState>({
@@ -238,7 +250,7 @@ function ActiveAssistantSession({
       <DocumentContext.Provider value={documentState}>
         <MemoryContext.Provider value={memory}>
           {children}
-          <Widget initiallyOpen={open} onOpenChange={onOpenChange} />
+          <Widget initiallyOpen={open} onOpenChange={onOpenChange} memory={memoryShown} />
         </MemoryContext.Provider>
       </DocumentContext.Provider>
     </AssistantRuntimeProvider>
