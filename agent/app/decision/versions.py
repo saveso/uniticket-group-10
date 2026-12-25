@@ -8,8 +8,9 @@ import re
 import unicodedata
 from dataclasses import replace
 
+from ..agents.departments import is_department, names_a_department
 from ..client.api import TicketCategory
-from .rules import MAX_OPTIONS, Decision
+from .rules import Decision
 
 # Quello che segue l'ultimo trattino ("- DISU", "- DD 375 2026") dice di chi è il modulo, non che cosa offre.
 OWNER = re.compile(r"\s+[-–]\s+[^-–]+$")
@@ -21,28 +22,27 @@ def form_name(category: TicketCategory) -> str:
     return " ".join(name.lower().split())
 
 
-def complete_versions(decision: Decision, candidates: list[TicketCategory]) -> Decision:
-    """Se la decisione ha lo stesso modulo di almeno due strutture, aggiunge le versioni che mancano tra i candidati.
+def complete_versions(decision: Decision, candidates: list[TicketCategory], query: str) -> Decision:
+    """Aggiunge a un modulo della decisione le versioni delle altre strutture, prese dai candidati.
 
-    Con una versione sola non cambia nulla: di solito l'utente ha detto il suo dipartimento, e se non l'ha detto lo chiede
-    l'assistente. Le versioni si mostrano tutte anche se superano MAX_OPTIONS; il posto lo lasciano gli altri moduli.
+    Succede in due casi: la decisione ne ha già di almeno due strutture, oppure il modulo è di più dipartimenti e nella
+    richiesta non c'è un dipartimento né un corso, quindi quello mostrato l'ha scelto Jev e non l'utente.
+    Gli altri moduli restano, anche se si supera MAX_OPTIONS: tra quelli tolti può esserci il modulo giusto.
     """
-    structures: dict[str, set[int]] = {}
-    for category in decision.categories:
-        structures.setdefault(form_name(category), set()).add(category.structure_id)
-    shared = {name for name, found in structures.items() if len(found) > 1}
-    if not shared:
-        return decision
-
-    # ogni gruppo sta dove Jev ha messo la sua prima versione, con quelle aggiunte in fondo
+    said = names_a_department(query)
+    # ogni modulo sta dove Jev ha messo la sua prima versione, con quelle aggiunte in fondo
     complete: dict[int, TicketCategory] = {}
     for category in decision.categories:
         name = form_name(category)
-        if name in shared:
-            complete |= {other.id: other for other in [*decision.categories, *candidates] if form_name(other) == name}
-        else:
-            complete[category.id] = category
-    room = MAX_OPTIONS - sum(form_name(category) in shared for category in complete.values())
-    others = [category.id for category in complete.values() if form_name(category) not in shared]
-    dropped = set(others[max(room, 0):])
-    return replace(decision, categories=[category for key, category in complete.items() if key not in dropped])
+        shown = [other for other in decision.categories if form_name(other) == name]
+        versions = [*shown, *(other for other in candidates if form_name(other) == name)]
+        # "Infermieristica - Tirocinio" e "Infermieristica - Convalida" sono di una struttura sola: non sono versioni
+        shared = _structures(versions) > 1 and (
+            _structures(shown) > 1 or not said and all(is_department(other.structure_name) for other in versions))
+        for version in versions if shared else [category]:
+            complete.setdefault(version.id, version)
+    return replace(decision, categories=list(complete.values()))
+
+
+def _structures(categories: list[TicketCategory]) -> int:
+    return len({category.structure_id for category in categories})
