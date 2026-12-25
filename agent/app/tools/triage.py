@@ -72,7 +72,7 @@ async def find_ticket_categories(
         raise ToolException("La ricerca nel catalogo non ha risposto. Non riprovare adesso e non dire che il servizio "
                             "non esiste: di' all'utente che la ricerca non funziona e di riprovare tra poco.") from error
     decision = await to_thread(decide_with, decision_model, query, candidates)
-    decision = complete_versions(decision, candidates)
+    decision = complete_versions(decision, candidates, query)
     # Dopo una domanda non se ne fa un'altra se resta più probabile che non ci sia nulla.
     decision = stop_asking(decision, questions_asked((runtime.state or {}).get("messages", [])))
     return {
