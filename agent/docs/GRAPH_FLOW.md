@@ -35,6 +35,14 @@ The agent that hands off passes on everything it wrote and did in the turn (`han
 [shared.py](../app/tools/shared.py)), so texts and cards already shown stay in the conversation. Of its last message only
 the handoff call is kept: calls made together with it get no result, and a provider refuses a call without one.
 
+Search and decision run inside one tool, so the graph shows them as one step. The agent's log has their details, without
+the user's words:
+
+```
+Stima su 14 moduli: 120 0.62, 87 0.24, NO_MATCH 0.08, NEEDS_INFO 0.03
+Ricerca: 50 moduli in 0.41 s, decisione in 1.20 s: PROPOSE [120, 87]
+```
+
 ## Input guardrail
 
 The `guardrail` node judges the new user text (at most 2000 characters) and the values typed in the open form (at most

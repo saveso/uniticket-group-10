@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from unittest.mock import AsyncMock, Mock
 
 import httpx
@@ -737,6 +738,21 @@ def test_questions_are_counted_for_the_current_request_only():
     assert conversation.questions_asked([decided("ASK", 1), decided("ASK", 2)]) == 2
     assert conversation.questions_asked([decided("ASK", 1), decided("PROPOSE", 2), decided("ASK", 3)]) == 1
     assert conversation.questions_asked([decided("ASK", 1), decided("NO_MATCH")]) == 0
+
+
+def test_the_log_says_what_was_found_and_decided_without_the_words_of_the_user(find_graph, monkeypatch, caplog):
+    class Sure(FirstCandidateModel):
+        def estimate(self, query, candidates):
+            return Estimate(categories=[(candidates[1], 0.9), (candidates[0], 0.004)], no_match=0.07, needs_info=0.026)
+
+    monkeypatch.setattr(tools, "decision_model", Sure())
+    with caplog.at_level("INFO", logger="app"):
+        run_find(find_graph, [make_category(1), make_category(2)])
+
+    lines = [record.getMessage() for record in caplog.records if record.name.startswith(("app.decision", "app.tools"))]
+    assert lines[0] == "Stima su 2 moduli: 2 0.90, NO_MATCH 0.07, NEEDS_INFO 0.03"
+    assert re.fullmatch(r"Ricerca: 2 moduli in \d+\.\d\d s, decisione in \d+\.\d\d s: PROPOSE \[2\]", lines[1])
+    assert "certificato" not in caplog.text
 
 
 def test_finding_stops_asking_when_no_match_stays_the_most_probable(find_graph, monkeypatch):

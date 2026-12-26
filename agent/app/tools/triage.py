@@ -2,6 +2,7 @@
 
 import logging
 from asyncio import to_thread
+from time import perf_counter
 from typing import Annotated, Any
 
 import httpx
@@ -64,6 +65,7 @@ async def find_ticket_categories(
         excluded_category_ids: ID delle categorie da non considerare, per esempio quelle che l'utente ha già scartato.
     """
     # I candidati vanno a Jev nell'ordine della ricerca, senza passare dall'LLM.
+    started = perf_counter()
     try:
         candidates = await runtime.context.uniticket.search_ticket_categories(
             query, excluded_category_ids=excluded_category_ids or None)
@@ -71,10 +73,14 @@ async def find_ticket_categories(
         logger.warning("La ricerca delle categorie non è riuscita", exc_info=True)
         raise ToolException("La ricerca nel catalogo non ha risposto. Non riprovare adesso e non dire che il servizio "
                             "non esiste: di' all'utente che la ricerca non funziona e di riprovare tra poco.") from error
+    searched = perf_counter()
     decision = await to_thread(decide_with, decision_model, query, candidates)
+    decided = perf_counter()
     decision = complete_versions(decision, candidates, query)
     # Dopo una domanda non se ne fa un'altra se resta più probabile che non ci sia nulla.
     decision = stop_asking(decision, questions_asked((runtime.state or {}).get("messages", [])))
+    logger.info("Ricerca: %d moduli in %.2f s, decisione in %.2f s: %s %s", len(candidates), searched - started,
+                decided - searched, decision.action, [category.id for category in decision.categories])
     return {
         "action": decision.action,
         "categories": [category.model_dump(include=CANDIDATE_FIELDS) for category in decision.categories],

@@ -71,6 +71,14 @@ def likely_hypotheses(estimate: Estimate) -> list[TicketCategory | Hypothesis]:
     return likely
 
 
+def shares(estimate: Estimate) -> str:
+    """Le quote per il log, dalla più alta: gli ID dei moduli e le altre due ipotesi, senza quelle sotto l'1%."""
+    named = [*((str(category.id), share) for category, share in estimate.categories),
+             (Hypothesis.NO_MATCH.name, estimate.no_match), (Hypothesis.NEEDS_INFO.name, estimate.needs_info)]
+    named.sort(key=lambda hypothesis: hypothesis[1], reverse=True)
+    return ", ".join(f"{name} {share:.2f}" for name, share in named if share >= 0.01)
+
+
 @dataclass
 class Decision:
     """Cosa fare e con quali categorie, dalla più probabile."""
@@ -116,4 +124,6 @@ def decide_with(model: DecisionModel, query: str, candidates: list[TicketCategor
     except Exception:  # qualunque modello e qualunque guasto: la conversazione non deve cadere
         logger.exception("Il modello di decisione non ha dato una stima: si chiede all'utente")
         return Decision(Action.ASK, sent[:MAX_OPTIONS])
+    # senza il testo della richiesta, che può avere dati dell'utente
+    logger.info("Stima su %d moduli: %s", len(sent), shares(estimate))
     return decide(estimate)
