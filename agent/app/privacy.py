@@ -114,6 +114,7 @@ class PersonalData:
     def __init__(self, user, fields: dict[str, Any] | None = None, written: dict[str, Any] | None = None):
         """`fields` sono i valori del modulo, `written` quelli che ci ha scritto l'agente."""
         profile, written = profile_values(user), written or {}
+        self.written = written
         self.by_hand = {field_id: value for field_id, value in (fields or {}).items()
                         if sensitive(field_id) and not isinstance(value, (bool, dict)) and value not in (None, "", [])
                         and as_text(value) != as_text(written.get(field_id))}
@@ -204,6 +205,29 @@ class PersonalData:
     def hide_values(self, fields: dict[str, Any]) -> dict[str, Any]:
         return {field_id: self.hide_value(field_id, value) for field_id, value in fields.items()}
 
+    def hide_alone(self, value: str) -> str:
+        """Un valore del modulo senza il suo campo, come nella memoria: "Via Garibaldi" scritto a mano si riconosce solo intero."""
+        return self.exact.get(" ".join(value.split()).casefold()) or self.hide_names(value)
+
+    def hide_schema(self, schema: dict[str, Any] | None) -> dict[str, Any] | None:
+        """Lo schema con i valori iniziali come il modello legge quelli del modulo. Nell'estensione del browser sono quelli che i
+        campi hanno adesso nella pagina, anche scritti a mano. Delle tabelle, che non compila, i valori non li legge."""
+        if not schema or "fields" not in schema:
+            return schema
+        fields = []
+        for field in schema["fields"]:
+            if value := field.get("initial_value"):
+                field_id = str(field.get("id"))
+                hidden = self.hide_value(field_id, value)
+                if hidden == value and sensitive(field_id) and as_text(value) != as_text(self.written.get(field_id)):
+                    hidden = None  # non è il valore che c'è nello stato del modulo: nel dubbio non parte
+                field = {**field, "initial_value": hidden}
+            if field.get("fields"):
+                field = {**field, "fields": [{**column, "initial_value": None} if column.get("initial_value") else column
+                                             for column in field["fields"]]}
+            fields.append(field)
+        return {**schema, "fields": fields}
+
     def hide_messages(self, messages: list[AnyMessage]) -> list[AnyMessage]:
         """Copie dei messaggi da mandare al modello: nella conversazione i valori restano quelli veri."""
         return [self._hide_message(message) for message in messages]
@@ -259,7 +283,7 @@ class PersonalData:
         if call["name"] == "set_field" and "value" in args:
             return {**args, "value": self.hide_value(str(args.get("field_id")), args["value"])}
         if call["name"] == "remember" and isinstance(args.get("value"), str):
-            return {**args, "value": self.hide_names(args["value"])}
+            return {**args, "value": self.hide_alone(args["value"])}
         if call["name"] == "suggest_follow_up_suggestions":
             return self._hide_all(args)
         return args
@@ -274,8 +298,10 @@ class PersonalData:
 
     def _hide_result(self, text: str, public: bool) -> str:
         """Il risultato di un tool. Quello di set_field dice il campo: il suo valore si nasconde come nel modulo, anche
-        dentro il messaggio d'errore."""
+        dentro il messaggio d'errore. Quello di remember dice il dato (`key`), non il campo."""
         result = _json(text)
+        if isinstance(result, dict) and "key" in result and isinstance(result.get("value"), str):
+            text = json.dumps({**result, "value": self.hide_alone(result["value"])}, ensure_ascii=False)
         if not isinstance(result, dict) or "field_id" not in result:
             return self.hide(text, public)
         for key in ("value", "current_value"):

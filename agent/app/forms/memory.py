@@ -8,6 +8,7 @@ quelli che non sono davvero dell'utente.
 
 import json
 import re
+from collections.abc import Callable
 from typing import Any
 
 from langchain_core.messages import AnyMessage, HumanMessage, ToolMessage
@@ -124,15 +125,19 @@ def remembered_in_turn(messages: list[AnyMessage]) -> set[str]:
     return keys
 
 
-def memory_note(schema: dict, values: dict[str, Any], user: UserContext, remembered_now: set[str]) -> str:
-    """La parte dello stato del modulo sulla memoria: cosa ricordare adesso, o la domanda da fare. Vuota se niente."""
+def memory_note(schema: dict, values: dict[str, Any], user: UserContext, remembered_now: set[str],
+                hide: Callable[[str], str] = str) -> str:
+    """La parte dello stato del modulo sulla memoria: cosa ricordare adesso, o la domanda da fare. Vuota se niente.
+
+    `hide` dà il valore come lo può leggere il modello: un segnaposto, se è un dato delicato scritto a mano nella pagina.
+    """
     memory = user.memory
     if memory is None:
         return ""
     pending = to_remember(schema, values, user, remembered_now)
     if not pending:
         return ""
-    lines = "\n".join(f"- {key} = {value} (field «{label}»)" for key, value, label in pending)
+    lines = "\n".join(f"- {key} = {hide(value)} (field «{label}»)" for key, value, label in pending)
     if memory.enabled:
         return ("#Memory#\nMemory is on and it does not have these values of the form yet. Call remember now for each "
                 "one that is the user's own data, and skip the ones that are not:\n" + lines)

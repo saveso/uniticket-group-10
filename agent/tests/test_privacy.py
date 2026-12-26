@@ -238,18 +238,18 @@ class Model:
         return self.replies.pop(0)
 
 
-def run(monkeypatch, model, messages, category_id=7, fields=None, document=None):
+def run(monkeypatch, model, messages, category_id=7, fields=None, document=None, schema=SCHEMA, user=ADA):
     from app.guardrail.rules import Verdict
 
     monkeypatch.setattr(graph_module, "llm", model)
     monkeypatch.setattr("app.guardrail.node.judge", lambda *_args, **_kwargs: Verdict.ALLOWED)
     api = AsyncMock(spec=UniTicketAPI)
-    api.get_form_schema.return_value = SCHEMA
+    api.get_form_schema.return_value = schema
     api.validate_form.return_value = SimpleNamespace(errors=[])
     monkeypatch.setenv("OUTPUT_GUARD", "off")
     return asyncio.run(graph_module.create_graph(guard_model=object()).ainvoke(
         {"messages": messages, "form_fields": fields or {}, "document": document},
-        context=ConversationContext(uniticket=api, user=ADA, category_id=category_id)))
+        context=ConversationContext(uniticket=api, user=user, category_id=category_id)))
 
 
 def test_the_form_gets_the_real_values_and_the_model_never_sees_them(monkeypatch):
@@ -270,6 +270,63 @@ def test_the_form_gets_the_real_values_and_the_model_never_sees_them(monkeypatch
         for private in (*PRIVATE, "GRECO", "MARTA", "3331112223", "marta-greco"):
             assert private not in text, private
         assert "{{campo:telefono}}" in text
+
+
+# scritti a mano nella pagina, senza una forma che li faccia riconoscere
+BY_HAND = {"indirizzo_di_residenza": "Via Garibaldi, Mendicino", "tipo_di_disabilita": "ipovedente"}
+
+
+def form_of_the_page(values=BY_HAND):
+    """Il modulo come lo manda l'estensione: il valore iniziale è quello che il campo ha adesso, anche nelle tabelle."""
+    def field(name, value, kind="text", **more):
+        return {"id": name, "label": name.replace("_", " "), "type": kind, "required": True, "constraints": {},
+                "initial_value": value, **more}
+    return FormSchema.model_validate({"category_id": 7, "module_id": 1, "name": "Badge", "structure_name": "DiCTC", "fields": [
+        *(field(name, value) for name, value in values.items()),
+        field("familiari", None, "array", fields=[field("nome", "Ugo Bianchi")])]})
+
+
+def what_was_read(model):
+    """Tutto quello che il modello ha ricevuto, tranne le istruzioni fisse."""
+    return "\n".join(str((m.content, getattr(m, "tool_calls", ""))) for received in model.received for m in received
+                     if not (isinstance(m, SystemMessage) and m.text.startswith("#Background#")))
+
+
+def test_the_schema_does_not_say_what_the_user_wrote_in_the_page(monkeypatch):
+    model = Model(AIMessage("Va bene."))
+    state = run(monkeypatch, model, [HumanMessage("controlla")], fields=BY_HAND, schema=form_of_the_page(),
+                user=ADA.model_copy(update={"memory": MemoryContext(asked=True)}))
+
+    read = what_was_read(model)
+    for private in (*BY_HAND.values(), "Ugo Bianchi"):
+        assert private not in read, private
+    # che il campo è compilato il modello lo sa, dallo stato del modulo
+    assert "{{campo:indirizzo_di_residenza}}" in read and "{{campo:tipo_di_disabilita}}" in read
+    assert state["form_fields"] == BY_HAND
+
+
+def test_a_sensitive_value_that_the_form_state_says_in_another_way_is_not_in_the_schema():
+    # una casella sola: il widget manda "spuntata", lo schema il suo testo. Quello scritto dall'agente resta, come nel modulo
+    schema = {"fields": [{"id": "disabilita", "initial_value": ["DSA"]}, {"id": "luogo_di_nascita", "initial_value": "Paola"},
+                         {"id": "residenza", "initial_value": ""}, {"id": "motivo", "initial_value": "tesi"}]}
+    personal = PersonalData(ADA, {"disabilita": True, "luogo_di_nascita": "Paola", "motivo": "tesi"}, {"luogo_di_nascita": "Paola"})
+    assert [field["initial_value"] for field in personal.hide_schema(schema)["fields"]] == [None, "Paola", "", "tesi"]
+    assert personal.hide_schema(None) is None and personal.hide_schema({"error": "x"}) == {"error": "x"}
+
+
+@pytest.mark.parametrize("memory", [MemoryContext(), MemoryContext(enabled=True, asked=True)])
+def test_the_memory_does_not_say_what_the_user_wrote_in_the_page_and_keeps_the_real_value(monkeypatch, memory):
+    placeholder = "{{campo:indirizzo_di_residenza}}"
+    calls = [{"name": "set_memory", "args": {"enabled": True}, "id": "1"},
+             {"name": "remember", "args": {"key": "indirizzo", "value": placeholder}, "id": "2"}]
+    model = Model(AIMessage("", tool_calls=calls), AIMessage("Me lo ricordo."))
+    state = run(monkeypatch, model, [HumanMessage("sì, ricordali")], fields=BY_HAND, schema=form_of_the_page(),
+                user=ADA.model_copy(update={"memory": memory}))
+
+    read = what_was_read(model)
+    assert f"indirizzo = {placeholder}" in read and BY_HAND["indirizzo_di_residenza"] not in read
+    [remembered] = [json.loads(m.text) for m in state["messages"] if isinstance(m, ToolMessage) and m.name == "remember"]
+    assert remembered == {"ok": True, "key": "indirizzo", "value": BY_HAND["indirizzo_di_residenza"]}
 
 
 @pytest.mark.parametrize("category_id", [None, 7])
