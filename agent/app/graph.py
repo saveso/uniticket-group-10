@@ -161,7 +161,9 @@ def create_graph(checkpointer=None, guard_model=None, output_guard=None, input_b
 
     async def triage_node(state: GraphState, runtime: Runtime[ConversationContext]):
         context_msg = SystemMessage(
-            content=f"#Oggi#\n{today()}\n\nUtente corrente: {runtime.context.user}."
+            content=f"#Oggi#\n{today()}\n\nUtente corrente: {runtime.context.user.for_search()}\n"
+                    "Qui non hai il suo nome, la sua email, la matricola, il codice fiscale e gli altri suoi dati: se te li "
+                    "chiede, di' che li trova nella pagina Account del portale. Non dire che mancano."
             + (f"\n\n#Modulo aperto nella pagina#\n{form}" if (form := open_form(state.get("form_schema"))) else "")
             + document_to_search(state.get("document"), state.get("document_routed"))
         )

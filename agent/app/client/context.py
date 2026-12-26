@@ -21,6 +21,10 @@ class MemoryContext(BaseModel):
     values: dict[str, str] = Field(default_factory=dict)
 
 
+# I dati ricordati che aiutano a trovare un modulo e non dicono chi è l'utente.
+SEARCH_MEMORY = ("corso", "dipartimento", "struttura_di_afferenza", "qualifica")
+
+
 class UserContext(BaseModel):
     model_config = ConfigDict(frozen=True)
     first_name: str
@@ -35,6 +39,14 @@ class UserContext(BaseModel):
         "cellulare (phone), email_personale (personal email), indirizzo (home address), corso (degree course), "
         "dipartimento (department), carriera_precedente (previous career), matricola, codice_fiscale, data_di_nascita, "
         "luogo_di_nascita, struttura_di_afferenza (staff office or unit), qualifica (job title or role)."))
+
+    def for_search(self) -> str:
+        """Quello che il triage sa dell'utente: niente che dica chi è, perché per trovare un modulo non serve e il modello
+        può essere un servizio esterno. Il profilo intero lo riceve solo chi compila il modulo (`as_context`)."""
+        remembered = self.memory.values if self.memory else {}
+        return json.dumps({"is_employee": self.is_employee,
+                           "memory": {key: remembered[key] for key in SEARCH_MEMORY if key in remembered}},
+                          ensure_ascii=False)
 
     def as_context(self) -> str:
         data = self.model_dump(mode="json")
