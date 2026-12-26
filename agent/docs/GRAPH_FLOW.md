@@ -35,6 +35,10 @@ The agent that hands off passes on everything it wrote and did in the turn (`han
 [shared.py](../app/tools/shared.py)), so texts and cards already shown stay in the conversation. Of its last message only
 the handoff call is kept: calls made together with it get no result, and a provider refuses a call without one.
 
+A user message is handed off at most once. The agent that receives it cannot pass it back: its handoff tool returns a note
+telling it to answer, and from then on the model does not have that tool in this turn. Without this the two agents could
+bounce the message until the recursion limit, and the user got an error.
+
 Search and decision run inside one tool, so the graph shows them as one step. The agent's log has their details, without
 the user's words:
 

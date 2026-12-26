@@ -4,13 +4,15 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
 
 from app import graph
 from app.agents import triage
 from app.agents.answer import ALREADY_SAID
 from app.tools import triage as tools
-from app.client.api import UniTicketAPI
+from app.client.api import FormSchema, UniTicketAPI
 from app.client.context import ConversationContext, UserContext
 from helpers import FirstCandidateModel, make_category
 
@@ -187,3 +189,47 @@ def test_an_earlier_search_does_not_show_its_cards_again():
         suggested]}
 
     assert triage.after_tools(state) == "assistant"
+
+
+class PassesOn(BaseChatModel):
+    """Modello finto che, finché ha il tool per farlo, passa il messaggio all'altro agente."""
+
+    handoff: str = ""
+    calls: list = []
+
+    @property
+    def _llm_type(self):
+        return "passes-on"
+
+    def bind_tools(self, tools, **kwargs):
+        name = next((tool.name for tool in tools if tool.name.endswith("_handoff")), "")
+        return self.model_copy(update={"handoff": name})
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        self.calls.append(self.handoff)
+        call = {"name": self.handoff, "args": {}, "id": f"call-{len(self.calls)}", "type": "tool_call"}
+        answer = AIMessage("", tool_calls=[call]) if self.handoff else AIMessage("Che cosa ti serve?")
+        return ChatResult(generations=[ChatGeneration(message=answer)])
+
+
+@pytest.mark.parametrize("first, second", [("form_filler_agent", "triage_agent"), ("triage_agent", "form_filler_agent")])
+def test_two_agents_that_keep_passing_a_message_still_answer_the_user(monkeypatch, first, second):
+    model = PassesOn(calls=[])
+    monkeypatch.setattr(graph, "llm", model)
+    api = AsyncMock(spec=UniTicketAPI)
+    api.get_form_schema.return_value = FormSchema.model_validate({
+        "category_id": 7, "module_id": 1, "name": "Prova", "structure_name": "Ufficio", "fields": [
+            {"id": "motivo", "label": "Motivo", "type": "text", "required": True, "disabled": False,
+             "initial_value": None, "constraints": {}}]})
+    user = UserContext(first_name="Ada", last_name="Bianchi", email="ada@example.com", identifier=1, is_employee=False)
+
+    # il limite è quello di main.py
+    state = asyncio.run(graph.create_graph(guard_model=object(), input_block=False,
+                                           output_guard=graph.OutputGuard.from_mode(None, "off")).ainvoke(
+        {"messages": [HumanMessage("un altro modulo")], "current_agent": first, "category_id": 7},
+        config={"recursion_limit": 12}, context=ConversationContext(uniticket=api, user=user, category_id=7)))
+
+    assert state["messages"][-1].text == "Che cosa ti serve?"
+    assert state["current_agent"] == second
+    # il primo passa, il secondo ci prova una volta e poi risponde
+    assert len(model.calls) == 3 and model.calls[-1] == ""

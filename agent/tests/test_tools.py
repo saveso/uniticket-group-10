@@ -724,6 +724,24 @@ def test_a_handoff_keeps_the_turn_and_drops_the_calls_left_without_a_result():
     assert len(last.tool_calls) == 2  # il messaggio dell'agente non si tocca
 
 
+@pytest.mark.parametrize("tool, other", [(tools.form_filling_handoff, "triage_handoff"),
+                                         (form_filler.triage_handoff, "form_filling_handoff")])
+def test_a_message_goes_to_the_other_agent_only_once(tool, other):
+    def passes(name, call_id):
+        return AIMessage("", id=call_id, tool_calls=[{"name": name, "args": {}, "id": call_id, "type": "tool_call"}])
+
+    def hand_off(*messages):
+        runtime = SimpleNamespace(state={"messages": list(messages)}, tool_call_id="c2",
+                                  context=SimpleNamespace(category_id=7))
+        return asyncio.run(tool.coroutine(runtime))
+
+    passed = [HumanMessage("mi serve altro"), passes(other, "c1"), ToolMessage("fatto", tool_call_id="c1")]
+    # nello stesso messaggio non torna indietro: il modello legge che deve rispondere lui
+    assert hand_off(*passed, passes(tool.name, "c2")) == shared.ANSWER_YOURSELF
+    # al messaggio dopo si può di nuovo
+    assert isinstance(hand_off(*passed, HumanMessage("anzi, torniamo al modulo"), passes(tool.name, "c2")), Command)
+
+
 def decided(action, *ids):
     """Un risultato passato di find_ticket_categories, come resta nella conversazione."""
     content = json.dumps({"action": action, "categories": [{"id": category_id} for category_id in ids]})

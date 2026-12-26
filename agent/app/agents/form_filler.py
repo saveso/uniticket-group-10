@@ -18,6 +18,7 @@ from ..privacy import PersonalData, written_by_agent
 from ..guardrail.node import HideStopped
 from ..guardrail.output import CheckAnswer, OutputGuard
 from ..tools.form_filler import form_filler_tools
+from ..tools.shared import without_refused_handoff
 from .answer import ALREADY_SAID, ENDS_TURN, AnswerWithText, said_something
 from .departments import department_names
 from .requests import ReadRequests
@@ -234,6 +235,13 @@ class ShowProgress(AgentMiddleware):
         return [f"{error.field} | {labels.get(error.field, 'form')} | {error.message}" for error in result.errors]
 
 
+class HandOffOnce(AgentMiddleware):
+    """Un messaggio arrivato dal triage non ci torna: dopo un passaggio rifiutato il modello non ha più quel tool."""
+
+    async def awrap_model_call(self, request, handler):
+        return await handler(request.override(tools=without_refused_handoff(request.tools, request.messages)))
+
+
 class HidePersonalData(AgentMiddleware):
     """L'ultimo passo prima del modello: i dati personali escono come segnaposto e nella risposta tornano veri.
 
@@ -356,9 +364,10 @@ def create_form_filler_agent(model: BaseChatModel, output_guard: OutputGuard):
         system_prompt=FORM_FILLER_SYSTEM_PROMPT,
         state_schema=FormFillerState,
         context_schema=ConversationContext,
-        # Legge le richieste già inviate se l'utente ne chiede, giudica le risposte del modello, esclude i messaggi
-        # fermati dal guardrail, dice a che punto è il modulo, controlla che non dica di aver compilato o allegato senza averlo fatto e, se chiude il turno senza scrivere
-        # niente, gli chiede di rispondere.
-        middleware=[ReadRequests(), CheckAnswer(output_guard), HideStopped(), ShowProgress(), CheckClaims(),
-                    AnswerWithText(not output_guard.block), HidePersonalData()],
+        # Legge le richieste già inviate se l'utente ne chiede, non fa ripassare lo stesso messaggio al triage, giudica le
+        # risposte del modello, esclude i messaggi fermati dal guardrail, dice a che punto è il modulo, controlla che non
+        # dica di aver compilato o allegato senza averlo fatto e, se chiude il turno senza scrivere niente, gli chiede di
+        # rispondere.
+        middleware=[ReadRequests(), HandOffOnce(), CheckAnswer(output_guard), HideStopped(), ShowProgress(),
+                    CheckClaims(), AnswerWithText(not output_guard.block), HidePersonalData()],
     ).with_config(recursion_limit=2 * MAX_MODEL_CALLS)

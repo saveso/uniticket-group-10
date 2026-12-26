@@ -15,6 +15,7 @@ from ..conversation import find_result
 from ..guardrail.node import visible
 from ..guardrail.output import OutputGuard
 from ..privacy import NOT_SHOWN, PLACEHOLDER, PersonalData
+from ..tools.shared import without_refused_handoff
 from ..tools.triage import suggest_tickets, triage_tools
 from .answer import ALREADY_SAID, ENDS_TURN, said_something, with_text
 from .departments import department_list
@@ -143,7 +144,7 @@ def create_triage_graph(model: BaseChatModel, output_guard: OutputGuard):
                                 runtime: Runtime[ConversationContext]) -> dict:
         if call := await read_requests(state["messages"], runtime.context.user):
             return {"messages": [call]}
-        bound_model = model.bind_tools(triage_tools)
+        bound_model = model.bind_tools(without_refused_handoff(triage_tools, state["messages"]))
         # se in questa chat si è già compilato un modulo, i suoi dati personali non servono a cercarne un altro
         personal, history = PersonalData(runtime.context.user), visible(state["messages"])
         hidden = personal.hide_messages(history)

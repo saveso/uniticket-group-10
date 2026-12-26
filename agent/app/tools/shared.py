@@ -5,7 +5,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from langchain_core.callbacks import adispatch_custom_event
-from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_core.messages import AnyMessage, HumanMessage, ToolMessage
 from langchain_core.tools import ToolException, tool
 from langgraph.prebuilt import ToolRuntime
 from langgraph.types import Command
@@ -108,17 +108,36 @@ async def suggest_follow_up_suggestions(suggestions: list[FollowUpSuggestion]):
     return True
 
 
-def hand_off(runtime: ToolRuntime, agent: str, done: str) -> Command:
+# Senza questo limite i due agenti potevano ripassarsi lo stesso messaggio fino al recursion_limit, e l'utente vedeva un errore.
+ANSWER_YOURSELF = ("Non passato: questo messaggio te l'ha appena dato l'altro agente. Rispondi tu all'utente, con quello che "
+                   "puoi fare, o chiedigli che cosa vuole.")
+
+
+def this_turn(messages: list[AnyMessage]) -> list[AnyMessage]:
+    """I messaggi dopo l'ultimo dell'utente."""
+    return messages[max((i + 1 for i, message in enumerate(messages) if isinstance(message, HumanMessage)), default=0):]
+
+
+def without_refused_handoff(tools: list, messages: list[AnyMessage]) -> list:
+    """I tool da dare al modello: dopo un passaggio rifiutato quello per passare non c'è più, e gli resta da rispondere."""
+    if not any(isinstance(message, ToolMessage) and message.content == ANSWER_YOURSELF for message in this_turn(messages)):
+        return tools
+    return [tool for tool in tools if not getattr(tool, "name", "").endswith("_handoff")]
+
+
+def hand_off(runtime: ToolRuntime, agent: str, done: str) -> Command | str:
     """Passa il turno all'altro agente, con tutto quello che questo ha scritto e fatto dopo l'ultimo messaggio dell'utente.
 
     Il nodo dell'agente si ferma qui e non restituisce i suoi messaggi: senza, dalla conversazione sparirebbero i testi
     e le card già mostrati. Quelli che il grafo ha già hanno lo stesso id e non si ripetono. Dell'ultimo messaggio
     resta solo la chiamata del passaggio: le altre fatte insieme non avranno un risultato, e una chiamata senza
     risultato il provider la rifiuta a ogni messaggio dopo.
+
+    Un messaggio dell'utente si passa una volta sola: l'agente che lo riceve non può ripassarlo.
     """
-    messages = runtime.state["messages"]
-    start = max((i + 1 for i, message in enumerate(messages) if isinstance(message, HumanMessage)), default=0)
-    *before, last = messages[start:]
+    *before, last = this_turn(runtime.state["messages"])
+    if any(call["name"].endswith("_handoff") for message in before for call in getattr(message, "tool_calls", ())):
+        return ANSWER_YOURSELF
     last = last.model_copy(update={"tool_calls": [call for call in last.tool_calls
                                                   if call["id"] == runtime.tool_call_id]})
     return Command(goto="state_sync", graph=Command.PARENT, update={
