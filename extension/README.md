@@ -4,33 +4,75 @@ Porta l'assistente nell'**uniTicket originale**, senza installare niente sul ser
 richiesta adatta, legge il modulo aperto e lo compila con quello che scrive l'utente. Non è un prodotto ufficiale e **non invia mai la richiesta**: lo
 fa l'utente.
 
-## Provarla
+## Installarla
 
-Serve l'immagine `uniticket-uniticket` dello stack (`docker compose build`) e il `.env` della cartella principale.
+L'estensione da sola non basta: le risposte le prepara l'agente, che gira con Docker sul tuo PC. Le chiavi e i costi sono tuoi:
+un messaggio costa circa 0,1-0,2 centesimi.
+
+### Cosa serve
+
+- Google Chrome, Git e Docker con Compose v2 (2.24 o più recente).
+- [Ollama](https://ollama.com) acceso sul PC, con il modello che serve a cercare i moduli:
+
+  ```bash
+  ollama pull snowflake-arctic-embed2
+  ```
+
+- Un file `.env` nella cartella principale della repo, con le **tue** chiavi. Git lo ignora: non condividerlo.
+
+  ```bash
+  LLM_API_KEY=...                        # https://openrouter.ai, il modello della chat
+  JEV_API_KEY=...                        # TypeSafe, il modello che sceglie il modulo
+  JEV_BASE_URL=https://api.typesafe.ai
+  JEV_MODEL=jev-latest
+  TAVILY_API_KEY=...                     # facoltativa: la ricerca sui siti dell'ateneo
+  ```
+
+  Le altre impostazioni sono nel [README principale](../README.md#configurazione). `OUTPUT_GUARD` qui è spento: acceso
+  manderebbe a Jev le risposte con i tuoi dati veri.
+
+### Avvio
 
 ```bash
-docker compose --env-file .env -f extension/dev/docker-compose.yml up -d --build
-(cd widget && npm ci) && cd extension && npm ci && npm run build
+git clone https://github.com/saveso/uniticket-group-10
+cd uniticket-group-10
+docker compose -f docker-compose.extension.yml up -d --build
 ```
 
-1. In Chrome apri `chrome://extensions`, accendi **Modalità sviluppatore**, premi **Carica estensione non pacchettizzata**
-   e scegli `extension/dist`.
-2. Apri `http://localhost:8100`, entra con un utente di prova e scrivi nella chat cosa ti serve.
+Il comando accende l'agente e costruisce l'estensione nella cartella `extension/dist-unical`. Poi, **solo la prima volta**:
 
-Per cercare i moduli serve Ollama sul PC con `snowflake-arctic-embed2`, come per lo stack (`EMBED_BASE_URL` per un altro
-indirizzo).
+1. In Chrome apri `chrome://extensions` e accendi **Modalità sviluppatore**, in alto a destra.
+2. Premi **Carica estensione non pacchettizzata** e scegli la cartella `extension/dist-unical`.
+3. Entra su https://ticket.unical.it: il bottone **Assistente** è in basso a destra.
 
-Per spegnere: `docker compose -f extension/dev/docker-compose.yml down` (con `-v` cancella anche i dati di prova).
+Questo passo va fatto a mano: Chrome non lascia installare un'estensione da un comando. Resta installata anche dopo un riavvio,
+ma la cartella non va spostata né cancellata.
 
-Gli indirizzi dell'agente e dei siti stanno in `config.json`; dopo una modifica rifai la build.
+Una richiesta inviata arriva davvero all'ufficio: per provare, compila il modulo e non premere invia.
 
-### Sul sito vero
+| Per… | Comando |
+|---|---|
+| aggiornare | `git pull`, di nuovo il comando di avvio, poi ⟳ sull'estensione in `chrome://extensions` e ricarica la pagina |
+| spegnere l'agente | `docker compose -f docker-compose.extension.yml down` |
+| cancellare anche le conversazioni | lo stesso con `down -v` |
 
-`npm run build:unical` legge `config.unical.json` e fa `extension/dist-unical`, che parte solo su `https://ticket.unical.it`.
-L'agente resta quello sul PC, quindi l'ambiente di prova va acceso. Le due estensioni possono stare insieme in Chrome.
+Se la chat si apre ma non risponde, l'agente è spento o manca una chiave:
+`docker compose -f docker-compose.extension.yml logs agent`.
 
-Lì i dati sono quelli veri: vedi [Dati](#dati) per cosa arriva al modello scelto nel `.env`. Una richiesta inviata arriva
-all'ufficio.
+### Copia di prova
+
+Per sviluppare c'è anche l'uniTicket originale in locale, con dati finti. Serve l'immagine del progetto:
+
+```bash
+git submodule update --init --recursive && docker compose build uniticket
+docker compose -f docker-compose.extension.yml --profile prova up -d --build
+```
+
+Risponde su http://localhost:8100, e l'estensione da caricare è `extension/dist`. Le due estensioni possono stare insieme in
+Chrome. Per spegnerla ci vuole ancora `--profile prova`.
+
+Per costruire l'estensione senza Docker: `(cd widget && npm ci) && cd extension && npm ci && npm run build:unical` (o
+`npm run build` per la copia di prova). Gli indirizzi dell'agente e dei siti stanno in `config.unical.json` e `config.json`.
 
 ## Come funziona
 

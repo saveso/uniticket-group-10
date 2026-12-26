@@ -1,0 +1,62 @@
+# L'assistente come estensione di Chrome, per l'uniTicket originale. È separato dal progetto di docker-compose.yml (altro
+# nome, altre porte, altri dati): i due possono stare accesi insieme. Istruzioni in extension/README.md.
+#   docker compose -f docker-compose.extension.yml up -d --build                   per https://ticket.unical.it
+#   docker compose -f docker-compose.extension.yml --profile prova up -d --build   anche una copia di prova su :8100
+name: uniticket-estensione
+
+services:
+  agent:
+    extends:
+      file: docker-compose.yml
+      service: agent
+    build:
+      target: extension
+    depends_on: !reset []
+    environment:
+      # l'ingresso dell'estensione non ha un accesso: acceso solo qui, e solo su questo PC
+      EXTENSION_ENABLED: "1"
+      # dove gira snowflake-arctic-embed2, per la ricerca; vuoto = l'Ollama del PC
+      EMBED_BASE_URL: ${EMBED_BASE_URL:-}
+      # acceso manderebbe a Jev le risposte con i dati veri dell'utente
+      OUTPUT_GUARD: ${OUTPUT_GUARD:-off}
+    ports:
+      - "127.0.0.1:18020:8001"
+
+  # Costruisce le cartelle da caricare in Chrome, extension/dist-unical e extension/dist, e finisce.
+  build:
+    build:
+      context: .
+      dockerfile: extension/Dockerfile
+    volumes:
+      - ./extension:/out
+
+  # L'uniTicket originale, senza le nostre aggiunte, con utenti e richieste finte. Usa l'immagine del progetto.
+  uniticket:
+    profiles: [prova]
+    image: uniticket-uniticket
+    pull_policy: never
+    environment:
+      PYTHONPATH: /prova:/app/uniticket
+      DJANGO_SETTINGS_MODULE: settings_prova
+    volumes:
+      - ./extension/dev/settings.py:/prova/settings_prova.py:ro
+      - ./uniticket/config/settingslocal.py:/app/uniticket/uni_ticket_project/settingslocal.py:ro
+      - ./uniticket/dumps:/dumps:ro
+      - uniticket-data:/data
+    working_dir: /app/uniticket
+    command: >
+      sh -c "
+      python manage.py migrate --noinput &&
+      python manage.py shell -c \"from django.core.management import call_command;
+      from uni_ticket.models import TicketCategory;
+      TicketCategory.objects.exists() or call_command('loaddata', '/dumps/local_conf.json')\" &&
+      python manage.py collectstatic --noinput &&
+      python manage.py runserver 0.0.0.0:8000
+      "
+    ports:
+      - "127.0.0.1:8100:8000"
+
+volumes:
+  uniticket-data:
+  # le conversazioni dell'estensione, separate da quelle del progetto
+  agent-data:

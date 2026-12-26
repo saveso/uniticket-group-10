@@ -40,6 +40,7 @@ le regole di lavoro del team (revisioni, Jira, formato delle pull request) qui n
 |---|---|
 | `agent/` | L'agente: FastAPI e LangGraph, esposto con AG-UI su `/conversation`. Si raggiunge solo dalla rete Docker interna, passando da uniTicket. |
 | `widget/` | Il widget della chat (React, assistant-ui), compilato negli static di uniTicket. |
+| `extension/` | L'assistente come estensione di Chrome, per usarlo sull'uniTicket originale. |
 | `uniticket/` | uniTicket (il sottomodulo `uniticket/upstream`), la sua configurazione e le nostre estensioni Django: API per l'assistente, lettura dei documenti, indicizzazione delle tipologie. |
 | `scripts/` | `setup_unical_tunnel.py`, per usare l'Ollama dell'università. |
 
@@ -51,6 +52,16 @@ I servizi di `docker-compose.yml`:
 | `agent` | solo nella rete interna, porta 8001 | l'agente |
 | `qdrant` | http://localhost:6333 | i vettori delle tipologie, per la ricerca |
 | `ollama-tunnel` | — | il tunnel SSH verso l'Ollama dell'università, solo con il profilo `unical` |
+
+## Due modi di usarlo
+
+| | Comando | Dove si usa |
+|---|---|---|
+| **Progetto completo** | `docker compose up --build` | http://localhost:8000, il nostro uniTicket con l'assistente dentro |
+| **Estensione per Chrome** | `docker compose -f docker-compose.extension.yml up -d --build` | https://ticket.unical.it, senza cambiare niente sul server |
+
+Sono separati, con porte e dati diversi, e possono stare accesi insieme. Per l'estensione segui la sua
+[guida](extension/README.md#installarla); il resto di questa pagina è sul progetto completo.
 
 ## Avvio locale
 
@@ -157,10 +168,12 @@ tuo computer.
 make test-django                   # i test di uniTicket, nel container (ricostruisce l'immagine)
 make test-agent                    # i test dell'agente: serve un ambiente Python con agent/requirements-dev.txt
 cd widget && npm ci && npm test    # build, controllo dei tipi e test del widget
+cd extension && npm ci && npm test # i test dell'estensione: serve anche npm ci in widget/
 ```
 
 ## Documentazione
 
+- [L'estensione per Chrome](extension/README.md)
 - [L'agente](agent/README.md) e il suo [grafo](agent/docs/GRAPH_FLOW.md)
 - [uniTicket e le estensioni](uniticket/README.md)
 - [Lo schema dei moduli](uniticket/docs/FORM_SCHEMA.md)
