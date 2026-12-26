@@ -16,6 +16,10 @@ export interface PageUser {
   first_name: string;
   last_name: string;
   email: string;
+  /** La matricola; null se la pagina non la dice, per esempio per un esterno. */
+  identifier: number | null;
+  is_employee: boolean;
+  taxpayer_id: string;
 }
 
 export const text = (el: Element | null | undefined) =>
@@ -83,7 +87,10 @@ export const newTicketUrl = (doc: Document = document): string | null =>
 export const accountUrl = (doc: Document = document): string | null =>
   doc.querySelector<HTMLAnchorElement>('nav a[href$="/account/"]')?.href ?? null;
 
-/** Nome, cognome ed email dalla pagina dell'utente. Il codice fiscale, che sta nella stessa tabella, non si legge. */
+/**
+ * I dati dell'utente dalla sua pagina, gli stessi che il nostro Django manda all'agente (assistant/context.py). Il nome della
+ * riga della matricola lo sceglie chi configura uniTicket; se ce ne sono due, vale quella da dipendente.
+ */
 export function readUser(doc: Document): PageUser {
   const rows = new Map(
     Array.from(doc.querySelectorAll("tr"), (row) => [
@@ -95,7 +102,15 @@ export function readUser(doc: Document): PageUser {
     const found = names.map((name) => rows.get(name)).find(Boolean) ?? "";
     return found === "-" ? "" : found;
   };
+  const identifiers = Array.from(rows)
+    .filter(([name, id]) => /matricola|identificativo|dipendent|utente|student/.test(name) && /^0*[1-9]\d*$/.test(id))
+    .map(([name, id]) => ({ identifier: Number(id), is_employee: name.includes("dipendent") }));
+  const { identifier, is_employee } = identifiers.find((item) => item.is_employee) ??
+    identifiers[0] ?? { identifier: null, is_employee: false };
   return {
+    identifier,
+    is_employee,
+    taxpayer_id: value("codice fiscale", "taxpayer id"),
     first_name: value("nome", "name", "first name"),
     last_name: value("cognome", "surname", "last name"),
     email: value("e-mail", "email"),

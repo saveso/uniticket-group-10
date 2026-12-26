@@ -2,8 +2,11 @@
 
 import asyncio
 import base64
+import importlib.util
 import json
+import sys
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -11,10 +14,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import main
+from app.ag_ui.mapper import map_conversation_context
 from app.client.api import FormSchema, UniTicketAPI
 from app.client import page_document, page_questions
 from app.client.page import PageClient
 from app.client.page_questions import PageQuestions
+from app.client.page_user import with_taxpayer_data
 from app.client.page_search import PageSearch
 from helpers import ids, make_category
 
@@ -101,6 +106,32 @@ def test_without_a_catalogue_the_search_says_that_it_does_not_work():
     with pytest.raises(ValueError):
         asyncio.run(PageClient().search_ticket_categories("wifi"))
     assert asyncio.run(PageClient(None, []).search_ticket_categories("wifi")) == []
+
+
+FISCAL_CODE = Path(__file__).parents[2] / "uniticket/extensions/assistant/fiscal_code.py"
+
+
+@pytest.mark.skipif(not FISCAL_CODE.exists(), reason="nell'immagine dell'agente non c'è il codice di Django")
+def test_the_fiscal_code_of_the_page_is_read_like_django_does(monkeypatch):
+    spec = importlib.util.spec_from_file_location("app.fiscal_code", FISCAL_CODE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setitem(sys.modules, "app.fiscal_code", module)
+    user = {**BODY["user"], "identifier": 251003, "is_employee": True}
+
+    # quello che manda il browser al posto dei dati ricavati non conta
+    read = map_conversation_context({"user": with_taxpayer_data(
+        {**user, "taxpayer_id": " rssmra02b14d086u ", "taxpayer_data": {"city": "Roma"}})})["user"]
+    assert (read.identifier, read.is_employee) == (251003, True)
+    assert (read.taxpayer_data.taxpayer_id, read.taxpayer_data.date, read.taxpayer_data.city) == (
+        "RSSMRA02B14D086U", "2002-02-14", "Cosenza")
+
+    for code in ("RSSMRA02B14D086X", "", None, 3):
+        assert map_conversation_context({"user": with_taxpayer_data({**user, "taxpayer_id": code})})["user"].taxpayer_data is None
+
+
+def test_without_the_fiscal_code_reader_the_rest_of_the_user_stays():
+    assert with_taxpayer_data({"first_name": "Mario", "taxpayer_id": "RSSMRA02B14D086U"}) == {"first_name": "Mario"}
 
 
 def ask_the_page(reply):

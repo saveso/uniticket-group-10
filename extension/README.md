@@ -38,7 +38,7 @@ all'ufficio.
 |---|---|
 | `src/content.ts` | parte in ogni pagina di uniTicket, se l'utente è entrato, e mostra il widget |
 | `src/schema.ts` | ricava i campi del modulo dall'HTML (etichetta, tipo, obbligo, opzioni, limiti, valore) |
-| `src/page.ts` | trova il modulo aperto, mette i segni che il widget si aspetta, legge nome ed email da *Account* |
+| `src/page.ts` | trova il modulo aperto, mette i segni che il widget si aspetta, legge i dati dell'utente da *Account* |
 | `src/catalog.ts` | legge le richieste che l'utente può aprire dalle pagine *Nuova richiesta*, e le descrizioni dalle API |
 | `src/server.ts` | risponde al widget al posto del nostro Django e aggiunge a ogni messaggio modulo, catalogo e utente |
 | `src/file.ts` | tiene da parte il file mandato in chat, perché uniTicket ricarica la pagina quando si apre un modulo |
@@ -71,8 +71,8 @@ le richieste aperte a tutti, che uniTicket non mette negli elenchi.
 ## Dati
 
 - Il cookie di uniTicket e il token CSRF restano nel browser.
-- All'agente vanno i messaggi, i documenti allegati, il modulo aperto con i valori scritti, nome, cognome ed email. Il codice
-  fiscale del profilo non si legge: se serve, l'assistente lo chiede.
+- All'agente vanno i messaggi, i documenti allegati, il modulo aperto con i valori scritti, e dalla pagina *Account* nome,
+  cognome, email, matricola e codice fiscale, da cui si ricavano nascita e sesso: gli stessi dati che manda il nostro Django.
 - Ai fornitori dei modelli vanno i messaggi, il testo dei documenti e il modulo, con dei segnaposto al posto dei dati
   dell'utente (`agent/app/privacy.py`). Il file non ci va mai: si legge nell'agente e si butta.
 - Se l'utente chiede delle sue richieste, all'agente e al modello ne vanno oggetto, descrizione, stato e messaggi. Dalla pagina
@@ -87,10 +87,11 @@ le richieste aperte a tutti, che uniTicket non mette negli elenchi.
 
 ## Limiti
 
+- La matricola si riconosce dal nome della riga in *Account* ("matricola", "dipendente", "utente"…), che sceglie chi configura
+  uniTicket: se è un altro, l'assistente la chiede.
 - Una risposta dell'ufficio non ancora letta non si apre: l'assistente dice che c'è e dà il link.
 - Le richieste inviate si leggono dall'HTML in italiano: se uniTicket lo cambia, `src/tickets.ts` va aggiornato.
 - La memoria sta nel browser: su un altro computer non c'è, e chi usa lo stesso profilo di Chrome può leggerla dal disco.
-- Dal profilo si leggono solo nome ed email: matricola, codice fiscale e dati di nascita l'assistente li chiede, o li ricorda.
 - Un file oltre i 7 MB circa si legge, ma dopo un cambio di pagina non si può più allegare da soli: lo sceglie l'utente.
 - Il controllo finale è fatto con i vincoli scritti nella pagina; uniTicket ricontrolla tutto all'invio.
 - L'ingresso dell'agente non ha un accesso: prima di metterlo su un server ne serve uno.

@@ -22,6 +22,7 @@ from .client.page import PageClient
 from .client.page_document import document_answer
 from .client.page_questions import PageQuestions, receive
 from .client.page_search import PageSearch
+from .client.page_user import with_taxpayer_data
 from .ag_ui.mapper import map_conversation_context
 
 from .graph import create_graph
@@ -167,6 +168,8 @@ async def run_agent_for_extension(input_data: RunAgentInput, request: Request):
     except ValueError as error:
         logger.warning("Il modulo o il catalogo mandato dall'estensione non è valido: %s", error)
         raise HTTPException(status_code=422, detail="Invalid page data") from error
+    if isinstance(request_data.get("user"), dict):
+        request_data["user"] = with_taxpayer_data(request_data["user"])
     response = await answer(input_data, request, request_data, lambda: page)
     response.body_iterator = questions.stream(response.body_iterator)
     return response

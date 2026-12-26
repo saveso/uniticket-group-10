@@ -101,11 +101,23 @@ test("the page is marked for the widget without touching the form", () => {
   assert.ok(already.getElementById("gia-suo"));
 });
 
-test("name and email come from the account page, the fiscal code does not", () => {
-  const doc =
-    open(`<table><tr><th>Nome</th><td>Mario</td></tr><tr><th>Cognome</th><td>Rossi</td></tr>
-    <tr><th>E-mail</th><td>-</td></tr><tr><th>Codice fiscale</th><td>RSSMRA02B14D086U</td></tr></table>`);
-  assert.deepEqual(readUser(doc), { first_name: "Mario", last_name: "Rossi", email: "" });
+test("the user comes from the account page", () => {
+  const user = (more = "", code = "RSSMRA02B14D086U") =>
+    readUser(
+      open(`<table><tr><th>Nome</th><td>Mario</td></tr><tr><th>Cognome</th><td>Rossi</td></tr>
+        <tr><th>E-mail</th><td>-</td></tr><tr><th>Codice fiscale</th><td>${code}</td></tr>${more}</table>`),
+    );
+  const row = (name, value) => `<tr><th scope="row">${name}</th><td>${value}</td></tr>`;
+  const mario = { first_name: "Mario", last_name: "Rossi", email: "", taxpayer_id: "RSSMRA02B14D086U" };
+  const none = { identifier: null, is_employee: false };
+
+  assert.deepEqual(user(), { ...mario, ...none });
+  assert.deepEqual(user("", "-"), { ...mario, ...none, taxpayer_id: "" });
+  const [student, employee] = [row("utente", "231045"), row("Matricola Dipendente", "9012")];
+  assert.deepEqual(user(student), { ...mario, identifier: 231045, is_employee: false });
+  assert.deepEqual(user(employee + student), { ...mario, identifier: 9012, is_employee: true });
+  // un altro numero nella tabella non è una matricola, e una matricola che non è un numero non serve
+  assert.deepEqual(user(row("Telefono", "3471234567") + row("Matricola", "ND")), { ...mario, ...none });
 });
 
 test("without the account link the user is not logged in", () => {
