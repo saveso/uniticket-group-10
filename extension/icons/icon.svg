@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- il fumetto del pulsante Assistente (lucide message-circle), più spesso per leggersi a 16 pixel -->
+  <rect width="128" height="128" rx="28" fill="#a51e22"/>
+  <g transform="translate(64 64) scale(3.8) translate(-12 -12)"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

@@ -1,7 +1,7 @@
 // Costruisce la cartella da caricare in Chrome. Agente e siti stanno in config.json, che fa dist/; con un nome si usa
 // un'altra configurazione: `node scripts/build.mjs unical` legge config.unical.json e fa dist-unical/.
 import { build } from "esbuild";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -33,12 +33,21 @@ await build({
   },
 });
 
+// l'icona in chrome://extensions e nel menu delle estensioni: i PNG vengono da icons/icon.svg, perché Chrome non legge gli SVG
+const icons = {};
+await mkdir(`${root}${out}/icons`);
+for (const size of [16, 32, 48, 128]) {
+  icons[size] = `icons/${size}.png`;
+  await copyFile(`${root}${icons[size]}`, `${root}${out}/${icons[size]}`);
+}
+
 const manifest = {
   manifest_version: 3,
   name,
   description:
     "Prototipo non ufficiale: aiuta a compilare i moduli di uniTicket. Non invia mai la richiesta.",
   version,
+  icons,
   permissions: ["storage"],
   host_permissions: [`${agent}/*`],
   background: { service_worker: "background.js" },
