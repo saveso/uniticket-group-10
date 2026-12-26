@@ -71,6 +71,8 @@ le richieste aperte a tutti, che uniTicket non mette negli elenchi.
 ## Dati
 
 - Il cookie di uniTicket e il token CSRF restano nel browser.
+- L'agente salva le conversazioni sul PC, nel volume `uniticket-estensione_agent-data`, con i dati veri dell'utente, e le cancella
+  dopo 30 giorni senza uso (`CONVERSATION_DAYS`). `down -v` le cancella subito.
 - All'agente vanno i messaggi, i documenti allegati, il modulo aperto con i valori scritti, e dalla pagina *Account* nome,
   cognome, email, matricola e codice fiscale, da cui si ricavano nascita e sesso: gli stessi dati che manda il nostro Django.
 - Ai fornitori dei modelli vanno i messaggi, il testo dei documenti e il modulo, con dei segnaposto al posto dei dati
@@ -82,7 +84,7 @@ le richieste aperte a tutti, che uniTicket non mette negli elenchi.
   dati che non dicono chi è l'utente vanno in chiaro, matricola, codice fiscale, data di nascita, cellulare ed email no.
 - Il file dell'ultimo documento mandato resta nella memoria di Chrome finché il browser è aperto, per poterlo allegare al
   modulo: vale solo per quella persona e quella conversazione.
-- Nel browser restano il numero dell'ultima conversazione, per riprenderla entro 12 ore, e il catalogo. Sono legati a nome
+- Nel browser restano il numero dell'ultima conversazione, per riprenderla entro 30 giorni, e il catalogo. Sono legati a nome
   ed email: chi entra dopo con un altro utente non li vede.
 
 ## Limiti

@@ -38,11 +38,10 @@ services:
     environment:
       # l'ingresso dell'estensione non ha un accesso: acceso solo qui, e solo su questo PC
       EXTENSION_ENABLED: "1"
-      # le conversazioni di prova restano in memoria
-      AGENT_DB_PATH: ""
-    volumes: !reset []
     ports:
       - "127.0.0.1:18020:8001"
 
 volumes:
   uniticket-data:
+  # le conversazioni dell'estensione, separate da quelle dello stack
+  agent-data:

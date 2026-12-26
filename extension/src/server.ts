@@ -31,7 +31,8 @@ export interface Backend {
 export const ownerOf = ({ first_name, last_name, email }: PageUser) =>
   [first_name, last_name, email].join("|");
 
-export const THREAD_LIFE = 12 * 60 * 60 * 1000;
+// come CONVERSATION_DAYS dell'agente, che dopo 30 giorni senza uso cancella la conversazione
+export const THREAD_LIFE = 30 * 24 * 60 * 60 * 1000;
 const MESSAGES = /^\/api\/assistant\/thread\/([0-9a-f-]{36})\/messages\/$/;
 const MEMORY = "/api/assistant/memory/";
 
