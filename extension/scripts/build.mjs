@@ -1,5 +1,5 @@
-// Costruisce la cartella da caricare in Chrome. Agente e siti stanno in config.json, che fa dist/; con un nome si usa
-// un'altra configurazione: `node scripts/build.mjs unical` legge config.unical.json e fa dist-unical/.
+// Costruisce la cartella da caricare in Chrome: dist/, per ticket.unical.it. Agente e siti stanno in config.json. Con un nome
+// si usa un'altra configurazione: `node scripts/build.mjs prova` legge config.prova.json e fa dist-prova/.
 import { build } from "esbuild";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";

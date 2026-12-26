@@ -39,10 +39,10 @@ cd uniticket-group-10
 docker compose -f docker-compose.extension.yml up -d --build
 ```
 
-Il comando accende l'agente e costruisce l'estensione nella cartella `extension/dist-unical`. Poi, **solo la prima volta**:
+Il comando accende l'agente e costruisce l'estensione nella cartella `extension/dist`. Poi, **solo la prima volta**:
 
 1. In Chrome apri `chrome://extensions` e accendi **Modalità sviluppatore**, in alto a destra.
-2. Premi **Carica estensione non pacchettizzata** e scegli la cartella `extension/dist-unical`.
+2. Premi **Carica estensione non pacchettizzata** e scegli la cartella `extension/dist`.
 3. Entra su https://ticket.unical.it: il bottone **Assistente** è in basso a destra.
 
 Questo passo va fatto a mano: Chrome non lascia installare un'estensione da un comando. Resta installata anche dopo un riavvio,
@@ -68,11 +68,11 @@ git submodule update --init --recursive && docker compose build uniticket
 docker compose -f docker-compose.extension.yml --profile prova up -d --build
 ```
 
-Risponde su http://localhost:8100, e l'estensione da caricare è `extension/dist`. Le due estensioni possono stare insieme in
+Risponde su http://localhost:8100, e l'estensione da caricare è `extension/dist-prova`. Le due estensioni possono stare insieme in
 Chrome. Per spegnerla ci vuole ancora `--profile prova`.
 
-Per costruire l'estensione senza Docker: `(cd widget && npm ci) && cd extension && npm ci && npm run build:unical` (o
-`npm run build` per la copia di prova). Gli indirizzi dell'agente e dei siti stanno in `config.unical.json` e `config.json`.
+Per costruire l'estensione senza Docker: `(cd widget && npm ci) && cd extension && npm ci && npm run build` (o
+`npm run build:prova` per la copia di prova). Gli indirizzi dell'agente e dei siti stanno in `config.json` e `config.prova.json`.
 
 ## Come funziona
 

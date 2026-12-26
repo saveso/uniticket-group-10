@@ -1,12 +1,12 @@
 {
   "name": "uniticket-assistant-extension",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "type": "module",
   "scripts": {
     "type-check": "tsc --noEmit",
     "build": "npm run type-check && node scripts/build.mjs",
-    "build:unical": "npm run type-check && node scripts/build.mjs unical",
+    "build:prova": "npm run type-check && node scripts/build.mjs prova",
     "test": "node --import tsx --test tests/*.test.mjs"
   },
   "devDependencies": {

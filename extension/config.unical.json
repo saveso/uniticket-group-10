@@ -1,5 +1,0 @@
-{
-  "name": "Assistente uniTicket (ticket.unical.it, prototipo)",
-  "agent": "http://127.0.0.1:18020",
-  "sites": ["https://ticket.unical.it/*"]
-}

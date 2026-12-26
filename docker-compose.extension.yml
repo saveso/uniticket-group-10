@@ -22,13 +22,19 @@ services:
     ports:
       - "127.0.0.1:18020:8001"
 
-  # Costruisce le cartelle da caricare in Chrome, extension/dist-unical e extension/dist, e finisce.
+  # Costruisce la cartella da caricare in Chrome, extension/dist, e finisce.
   build:
     build:
       context: .
       dockerfile: extension/Dockerfile
     volumes:
       - ./extension:/out
+
+  # Lo stesso per la copia di prova: extension/dist-prova.
+  build-prova:
+    extends: build
+    profiles: [prova]
+    command: [dist-prova]
 
   # L'uniTicket originale, senza le nostre aggiunte, con utenti e richieste finte. Usa l'immagine del progetto.
   uniticket:

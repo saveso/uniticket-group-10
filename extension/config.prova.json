@@ -1,0 +1,5 @@
+{
+  "name": "Assistente uniTicket (copia di prova)",
+  "agent": "http://127.0.0.1:18020",
+  "sites": ["http://localhost:8100/*", "http://127.0.0.1:8100/*"]
+}
