@@ -173,6 +173,22 @@ def test_a_page_that_does_not_reply_does_not_block_the_answer(monkeypatch):
     assert page_questions._waiting == {}
 
 
+def test_while_the_agent_is_silent_something_keeps_arriving(monkeypatch):
+    """Chrome chiude la risposta dopo 30 secondi di silenzio: un commento SSE lo evita, e il widget lo ignora."""
+    monkeypatch.setattr(page_questions, "WAIT", 0.01)
+
+    async def slow():
+        yield "inizio"
+        await asyncio.sleep(0.05)
+        yield "fine"
+
+    async def run():
+        return [part async for part in PageQuestions().stream(slow())]
+
+    first, *silence, last = asyncio.run(run())
+    assert (first, last) == ("inizio", "fine") and silence and set(silence) == {": attesa\n\n"}
+
+
 def test_an_answer_that_fails_still_fails():
     async def broken():
         yield "inizio"

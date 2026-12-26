@@ -12,7 +12,11 @@ from uuid import uuid4
 from ag_ui.core import CustomEvent, EventType
 from ag_ui.encoder import EventEncoder
 
+from .page_document import WAIT
+
 SECONDS = 20.0
+# Un commento SSE: chi legge gli eventi lo salta.
+STILL_HERE = ": attesa\n\n"
 UNAVAILABLE = {"error": "Le richieste dell'utente non si riescono a leggere ora: di' all'utente che le trova nella "
                         "Dashboard di uniTicket, con lo stato e le risposte.", "status": 503}
 
@@ -30,7 +34,11 @@ def receive(question_id: str, answer: dict[str, Any]) -> bool:
 
 
 class PageQuestions:
-    """Le domande di una sola risposta: `stream` la manda al browser, e in mezzo ci mette quelle fatte con `ask`."""
+    """Le domande di una sola risposta: `stream` la manda al browser, e in mezzo ci mette quelle fatte con `ask`.
+
+    Se l'agente tace a lungo, per esempio con un modello lento, ogni WAIT secondi parte un commento: dopo 30 secondi di
+    silenzio Chrome spegne il service worker, e l'utente vedrebbe un errore al posto della risposta.
+    """
 
     def __init__(self):
         self._out: asyncio.Queue[str | None] = asyncio.Queue()
@@ -58,7 +66,13 @@ class PageQuestions:
         # l'agente si ferma ad aspettare la risposta: la domanda deve partire lo stesso
         reading = asyncio.create_task(read())
         try:
-            while (part := await self._out.get()) is not None:
+            while True:
+                try:
+                    part = await asyncio.wait_for(self._out.get(), WAIT)
+                except TimeoutError:
+                    part = STILL_HERE
+                if part is None:
+                    break
                 yield part
             await reading
         finally:

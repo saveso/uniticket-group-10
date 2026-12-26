@@ -97,7 +97,7 @@ Dal lato dell'agente c'è un ingresso a parte, `/extension/conversation`, **spen
 I documenti allegati alla chat (PDF e foto, fino a 10 MB) li legge `/extension/document` con lo stesso codice del nostro
 Django, `uniticket/extensions/assistant/document.py`: per questo l'immagine dell'agente ha un target a parte, `extension`,
 con Tesseract. Una scansione può chiedere più di 30 secondi, e Chrome spegnerebbe il service worker: mentre legge, l'agente
-manda degli spazi.
+manda degli spazi. Lo stesso nella chat, se il modello è lento: ogni 10 secondi di silenzio parte un commento, che il widget salta.
 
 Le richieste già inviate si leggono solo quando servono: l'agente mette una domanda nella risposta che sta mandando
 (`app/client/page_questions.py`), l'estensione legge le pagine con la sessione dell'utente e risponde a
