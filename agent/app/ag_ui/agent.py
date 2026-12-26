@@ -6,6 +6,7 @@ from ag_ui_langgraph import LangGraphAgent
 from langchain_core.messages import HumanMessage
 
 from ..client.context import ConversationContext
+from ..privacy import PersonalData, split_open
 
 ALLOWED_EVENTS = {
     EventType.RUN_STARTED,
@@ -146,6 +147,25 @@ class UniTicketAgent(SaferAgent):
 
         agent._runtime_context = context
         return agent
+
+    async def run(self, input: RunAgentInput):
+        """Il testo arriva a pezzi direttamente dal modello: i segnaposto si sostituiscono qui, prima del browser."""
+        user = self._runtime_context.user if self._runtime_context else None
+        personal = PersonalData(user, only_form_fields(input.state).get("form_fields"))
+        kept, last = "", None
+        async for event in super().run(input):
+            if event.type == EventType.TEXT_MESSAGE_CONTENT:
+                text, kept = split_open(kept + event.delta)
+                last = event
+                if text:
+                    yield event.model_copy(update={"delta": personal.show(text)})
+                continue
+            if kept:  # il messaggio è finito con una graffa aperta: era testo
+                yield last.model_copy(update={"delta": kept})
+                kept = ""
+            if event.type == EventType.STATE_SNAPSHOT:
+                personal = PersonalData(user, only_form_fields(event.snapshot).get("form_fields"))
+            yield event
 
     def get_stream_kwargs(self, **kwargs):
         if self._runtime_context is None:

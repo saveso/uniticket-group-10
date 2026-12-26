@@ -14,6 +14,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemM
 from ..client.context import ConversationContext
 from ..forms.memory import memory_note, remembered_in_turn
 from ..forms.progress import document_note, form_progress, status_text
+from ..privacy import PersonalData, written_by_agent
 from ..guardrail.node import HideStopped
 from ..guardrail.output import CheckAnswer, OutputGuard
 from ..tools.form_filler import form_filler_tools
@@ -131,6 +132,17 @@ The user should need as few messages as possible: ideally one message with every
 - Do not announce or describe form-filling actions before performing them.
 - Report field updates only after successful execution, in a few words: the user sees the values on the page.
 
+#Personal data#
+
+The user's personal data are hidden from you. In the user context, in the form and in the messages you read a placeholder
+between double braces instead of the value, such as {{NOME}}, {{EMAIL}} or {{campo:telefono}}.
+- Use a placeholder exactly like the value it stands for: call set_field with it, alone or with other text, for example
+  "{{COGNOME}} {{NOME}}". The system writes the real value on the page.
+- A field with a placeholder is already filled: do not ask for it.
+- Use only placeholders you can read in the context, in the form or in the messages: never invent one. If a value has no
+  placeholder, you do not have it: ask the user.
+- In your answers name the data ("your email"), do not write the placeholder, unless the user asks for the value.
+
 #Departments#
 
 Abbreviation and full name of the departments of the University of Calabria. Users often write only the abbreviation,
@@ -198,9 +210,11 @@ class ShowProgress(AgentMiddleware):
         progress = form_progress(schema, values)
         problems = await self.problems(request.runtime.context, schema, values) if progress.complete else None
         document = (request.state.get("document") or {}).get("name")
-        status = status_text(progress, values, problems, document)
-        # la memoria: i valori da ricordare li trova il codice, il modello conferma chiamando remember
         user = getattr(request.runtime.context, "user", None)
+        # il modello sa quali campi sono compilati, non i dati personali che ci sono scritti
+        personal = PersonalData(user, values, written_by_agent(request.messages))
+        status = status_text(progress, personal.hide_values(values), problems, document)
+        # la memoria: i valori da ricordare li trova il codice, il modello conferma chiamando remember
         memory = memory_note(schema, values, user, remembered_in_turn(request.messages)) if user else ""
         whose = document_note(request.state.get("document"), user.first_name, user.last_name) if user else ""
         already = ALREADY_SAID if said_something(request.messages) else ""
@@ -217,6 +231,20 @@ class ShowProgress(AgentMiddleware):
             return None
         labels = {item["id"]: item.get("label") or item["id"] for item in schema["fields"]}
         return [f"{error.field} | {labels.get(error.field, 'form')} | {error.message}" for error in result.errors]
+
+
+class HidePersonalData(AgentMiddleware):
+    """L'ultimo passo prima del modello: i dati personali escono come segnaposto e nella risposta tornano veri.
+
+    Sta dopo tutti gli altri middleware, che così leggono e scrivono sempre i valori veri.
+    """
+
+    async def awrap_model_call(self, request, handler):
+        personal = PersonalData(getattr(request.runtime.context, "user", None), request.state.get("form_fields"),
+                                written_by_agent(request.messages))
+        response = await handler(request.override(messages=personal.hide_messages(request.messages)))
+        response.result[-1] = personal.show_message(response.result[-1])
+        return response
 
 
 # Quello che una risposta può dire di aver fatto, e il tool che lo fa davvero.
@@ -331,5 +359,5 @@ def create_form_filler_agent(model: BaseChatModel, output_guard: OutputGuard):
         # fermati dal guardrail, dice a che punto è il modulo, controlla che non dica di aver compilato o allegato senza averlo fatto e, se chiude il turno senza scrivere
         # niente, gli chiede di rispondere.
         middleware=[ReadRequests(), CheckAnswer(output_guard), HideStopped(), ShowProgress(), CheckClaims(),
-                    AnswerWithText(not output_guard.block)],
+                    AnswerWithText(not output_guard.block), HidePersonalData()],
     ).with_config(recursion_limit=2 * MAX_MODEL_CALLS)

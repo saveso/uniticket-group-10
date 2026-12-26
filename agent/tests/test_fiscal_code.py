@@ -35,14 +35,14 @@ def test_user_prompt_includes_descriptions_and_values_without_full_schema(taxpay
                        taxpayer_data=TaxpayerData.model_validate(taxpayer_data))
     prompt = user.as_context()
     context = json.loads(prompt)
-    assert context == {
-        name: {"value": value, "description": UserContext.model_fields[name].description}
-        if UserContext.model_fields[name].description is not None else value
-        for name, value in user.model_dump(mode="json").items()
-    }
+    for name, item in context.items():
+        description = UserContext.model_fields[name].description
+        assert description is None or item["description"] == description
     assert "schema" not in context
-    assert context["taxpayer_data"]["value"] == taxpayer_data
-    assert context["first_name"] == "Fabio"
+    # i dati che dicono chi è sono segnaposto (privacy.py), il resto resta com'è
+    assert context["taxpayer_data"]["value"] == {**taxpayer_data, "taxpayer_id": "{{CODICE_FISCALE}}",
+                                                 "date": "{{DATA_DI_NASCITA}}"}
+    assert context["first_name"] == "{{NOME}}"
     assert "Italian tax code" in context["taxpayer_data"]["description"]
     assert '"description": null' not in prompt
     user = user.model_copy(update={"taxpayer_data": None})

@@ -66,10 +66,12 @@ def test_the_search_agent_still_knows_what_helps_to_find_a_form(monkeypatch):
         assert useful in text, useful
 
 
-def test_the_form_filler_still_receives_the_whole_profile(monkeypatch):
+def test_the_form_filler_receives_placeholders_for_the_whole_profile(monkeypatch):
     text = messages_for(monkeypatch, "create_form_filler_agent", 7)
-    for needed in ("Ada", "Rossi", "ada@example.com", "676767", "RSSDAA00A41D086X", "3471234567"):
+    for needed in ("{{NOME}}", "{{COGNOME}}", "{{EMAIL}}", "{{MATRICOLA}}", "{{CODICE_FISCALE}}", "{{CELLULARE}}"):
         assert needed in text, needed
+    for private in ("Ada", "ada@", "676767", "RSSDAA00A41D086X", "3471234567"):
+        assert private not in text, private
 
 
 def test_without_a_memory_the_search_context_is_still_valid():

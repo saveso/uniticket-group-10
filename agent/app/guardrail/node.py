@@ -24,6 +24,7 @@ from langchain_core.callbacks import adispatch_custom_event
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langgraph.runtime import Runtime
 
+from ..privacy import PersonalData, only_placeholders
 from .rules import GuardModel, Verdict, judge
 
 logger = logging.getLogger(__name__)
@@ -102,10 +103,15 @@ class HideStopped(AgentMiddleware):
         return await handler(request.override(messages=visible(request.messages)))
 
 
-def form_text(state) -> str:
-    """I valori che l'utente ha scritto nel modulo, così come li leggerà il modello."""
-    fields = state.get("form_fields")
-    return str(dict(fields)) if fields else ""
+def form_text(state, user=None) -> str:
+    """I valori che l'utente ha scritto nel modulo, così come li leggerà il modello.
+
+    I dati personali non partono (privacy.py): il modello legge un segnaposto, quindi non c'è niente da giudicare.
+    """
+    fields = dict(state.get("form_fields") or {})
+    read = {key: value for key, value in PersonalData(user, fields).hide_values(fields).items()
+            if not only_placeholders(value)}
+    return str(read) if read else ""
 
 
 async def reply_for(model: GuardModel, text: str, max_chars: int, too_long: str, refusal: str) -> str | None:
@@ -128,9 +134,9 @@ def fingerprint(document: dict) -> str:
     return digest(f"{document.get('name')}\n{document.get('text')}")
 
 
-def new_form_text(state) -> str:
+def new_form_text(state, user=None) -> str:
     """Il testo del modulo, se il guardrail non l'ha ancora fatto passare così com'è; vuoto altrimenti."""
-    text = form_text(state)
+    text = form_text(state, user)
     return text if text and digest(text) != state.get("form_checked") else ""
 
 
@@ -155,25 +161,28 @@ def make_guardrail_node(model: GuardModel, block: bool = True, judging: bool = T
     """
 
     async def guardrail_node(state, runtime: Runtime) -> dict:
+        user = getattr(runtime.context, "user", None)
+        personal = PersonalData(user)
         document = new_document(state)
-        form = new_form_text(state)
+        form = new_form_text(state, user)
+        # come per il modello: quello che si giudica non deve dire chi è l'utente
+        said, read = personal.hide(new_user_text(state["messages"])), personal.hide_names(document["text"]) if document else ""
         # quello che segniamo come giudicato, se passa: il modulo così com'è e il documento
         checked = {**({"form_checked": digest(form)} if form else {}),
                    **({"document_checked": fingerprint(document)} if document else {})}
         if not block and not judging:
             return checked
         if not block:
-            texts = [(new_user_text(state["messages"]), MAX_CHARS), (form, FORM_MAX_CHARS)]
-            for text, max_chars in [*texts, *([(document["text"], DOCUMENT_MAX_CHARS)] if document else [])]:
+            for text, max_chars in ((said, MAX_CHARS), (form, FORM_MAX_CHARS), (read, DOCUMENT_MAX_CHARS)):
                 if text:
                     LOG_POOL.submit(log_only, model, text, max_chars)
             return checked
-        reply = await reply_for(model, new_user_text(state["messages"]), MAX_CHARS, TOO_LONG, REFUSAL)
+        reply = await reply_for(model, said, MAX_CHARS, TOO_LONG, REFUSAL)
         if reply is None:
             # il messaggio va bene, ma controlliamo anche il modulo: Jev lo chiamiamo una seconda volta
             reply = await reply_for(model, form, FORM_MAX_CHARS, FORM_TOO_LONG, FORM_REFUSAL)
         if reply is None and document:
-            reply = await reply_for(model, document["text"], DOCUMENT_MAX_CHARS, DOCUMENT_TOO_LONG, DOCUMENT_REFUSAL)
+            reply = await reply_for(model, read, DOCUMENT_MAX_CHARS, DOCUMENT_TOO_LONG, DOCUMENT_REFUSAL)
         if reply is None:
             return checked
         message = AIMessage(content=reply, id=str(uuid4()), additional_kwargs={MARK: True})

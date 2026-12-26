@@ -3,6 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
 from .api import UniTicketAPI
+from ..privacy import profile_values
 
 class TaxpayerData(BaseModel):
     model_config = ConfigDict(frozen=True)
@@ -42,14 +43,15 @@ class UserContext(BaseModel):
 
     def for_search(self) -> str:
         """Quello che il triage sa dell'utente: niente che dica chi è, perché per trovare un modulo non serve e il modello
-        può essere un servizio esterno. Il profilo intero lo riceve solo chi compila il modulo (`as_context`)."""
+        può essere un servizio esterno. Il profilo lo riceve solo chi compila il modulo (`as_context`)."""
         remembered = self.memory.values if self.memory else {}
         return json.dumps({"is_employee": self.is_employee,
                            "memory": {key: remembered[key] for key in SEARCH_MEMORY if key in remembered}},
                           ensure_ascii=False)
 
     def as_context(self) -> str:
-        data = self.model_dump(mode="json")
+        """Il profilo per chi compila il modulo, con i segnaposto al posto dei dati che dicono chi è (privacy.py)."""
+        data = with_placeholders(self)
         return json.dumps({
             name: {
                 "value": value,
@@ -57,6 +59,20 @@ class UserContext(BaseModel):
             } if type(self).model_fields[name].description is not None else value
             for name, value in data.items()
         }, ensure_ascii=False, indent=2)
+
+
+def with_placeholders(user: UserContext) -> dict:
+    data, hidden = user.model_dump(mode="json"), {name: f"{{{{{name}}}}}" for name in profile_values(user)}
+    memory = (data["memory"] or {}).get("values") or {}
+    for part, key, name in (
+        (data, "first_name", "NOME"), (data, "last_name", "COGNOME"), (data, "email", "EMAIL"),
+        (data, "identifier", "MATRICOLA"), (data["taxpayer_data"] or {}, "taxpayer_id", "CODICE_FISCALE"),
+        (data["taxpayer_data"] or {}, "date", "DATA_DI_NASCITA"), (memory, "matricola", "MATRICOLA"),
+        (memory, "codice_fiscale", "CODICE_FISCALE"), (memory, "data_di_nascita", "DATA_DI_NASCITA"),
+        (memory, "cellulare", "CELLULARE"), (memory, "email_personale", "EMAIL_PERSONALE")):
+        if part.get(key):  # un dato che manca resta vuoto: il modello lo deve chiedere
+            part[key] = hidden.get(name, "")
+    return data
 
 
 class ConversationContext(BaseModel):

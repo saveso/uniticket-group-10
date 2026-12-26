@@ -13,6 +13,7 @@ from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 
 from ..guardrail.jev import jev_requests
+from ..privacy import PersonalData
 from ..tools.tickets import list_my_tickets
 
 logger = logging.getLogger(__name__)
@@ -51,9 +52,11 @@ async def asks_about_requests(text: str) -> bool:
     return score >= READ_FROM
 
 
-async def read_requests(messages: list[AnyMessage]) -> AIMessage | None:
+async def read_requests(messages: list[AnyMessage], user=None) -> AIMessage | None:
     """La chiamata a list_my_tickets, se il turno comincia adesso con una domanda sulle richieste già inviate."""
-    if not messages or not isinstance(messages[-1], HumanMessage) or not await asks_about_requests(messages[-1].text):
+    if not messages or not isinstance(messages[-1], HumanMessage):
+        return None
+    if not await asks_about_requests(PersonalData(user).hide(messages[-1].text)):
         return None
     call = {"name": list_my_tickets.name, "args": {}, "id": f"call_{uuid4().hex}", "type": "tool_call"}
     return AIMessage(content="", id=str(uuid4()), tool_calls=[call])
@@ -63,4 +66,5 @@ class ReadRequests(AgentMiddleware):
     """Lo stesso per gli agenti fatti con create_agent: la prima risposta del turno è la chiamata, senza il modello."""
 
     async def awrap_model_call(self, request, handler):
-        return await read_requests(request.messages) or await handler(request)
+        user = getattr(request.runtime.context, "user", None)
+        return await read_requests(request.messages, user) or await handler(request)

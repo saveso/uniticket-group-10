@@ -15,6 +15,7 @@ from ..client.api import FormSchema
 from ..client.context import ConversationContext
 from ..forms.memory import MEMORY_KEYS
 from ..forms.values import as_text, asks_fiscal_code, field_value, fiscal_code, is_empty, valid_fiscal_code
+from ..privacy import PLACEHOLDER
 from .shared import SHARED_TOOLS, hand_off
 
 
@@ -97,6 +98,11 @@ async def set_field(
                 for f in editable_fields.values()
             ],
         }
+
+    if unknown := PLACEHOLDER.search(str(value)):
+        # quelli veri il codice li ha già sostituiti (privacy.py): questo il modello se l'è inventato
+        return {"ok": False, "field_id": normalized_field_id,
+                "error": f"{unknown.group()} non esiste: questo dato non ce l'hai, chiedilo all'utente."}
 
     value, error = field_value(editable_fields[normalized_field_id], value)
     if error is not None:
@@ -284,8 +290,8 @@ async def remember(key: Literal[MEMORY_KEYS], value: str, runtime: ToolRuntime[C
     if not memory_on(runtime):
         return {"ok": False, "key": key, "error": "La memoria è spenta: non ricordare niente."}
     value = " ".join(str(value).split())[:MAX_REMEMBERED]
-    if not value:
-        return {"ok": False, "key": key, "error": "Il valore è vuoto."}
+    if not value or PLACEHOLDER.search(value):
+        return {"ok": False, "key": key, "error": "Il valore è vuoto o non esiste."}
     if key == "codice_fiscale":
         if not valid_fiscal_code(value):
             # Django lo rifiuterebbe: lo sappiamo subito, e il modello non dice di averlo ricordato

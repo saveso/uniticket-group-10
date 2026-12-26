@@ -14,6 +14,7 @@ from ..client.context import ConversationContext
 from ..conversation import find_result
 from ..guardrail.node import visible
 from ..guardrail.output import OutputGuard
+from ..privacy import NOT_SHOWN, PLACEHOLDER, PersonalData
 from ..tools.triage import suggest_tickets, triage_tools
 from .answer import ALREADY_SAID, ENDS_TURN, said_something, with_text
 from .departments import department_list
@@ -140,16 +141,23 @@ def create_triage_graph(model: BaseChatModel, output_guard: OutputGuard):
     # Passa al modello il prompt e i tool del triage.
     async def call_triage_model(state: MessagesState, config: RunnableConfig,
                                 runtime: Runtime[ConversationContext]) -> dict:
-        if call := await read_requests(state["messages"]):
+        if call := await read_requests(state["messages"], runtime.context.user):
             return {"messages": [call]}
         bound_model = model.bind_tools(triage_tools)
-        messages = [SystemMessage(content=TRIAGE_SYSTEM_PROMPT), *visible(state["messages"])]
+        # se in questa chat si è già compilato un modulo, i suoi dati personali non servono a cercarne un altro
+        personal, history = PersonalData(runtime.context.user), visible(state["messages"])
+        hidden = personal.hide_messages(history)
+        messages = [SystemMessage(content=TRIAGE_SYSTEM_PROMPT), *hidden]
+        if any(PLACEHOLDER.search(str(after)) and not PLACEHOLDER.search(str(before))
+               for before, after in zip(history, hidden)):
+            messages.append(SystemMessage(content=NOT_SHOWN))
         if said_something(messages):
             messages.append(SystemMessage(content=ALREADY_SAID))
         response = await bound_model.ainvoke(messages, config=config)
         # se chiude il turno senza scrivere niente gli chiediamo di rispondere, senza tool
         response = await with_text(messages, response, lambda asked: model.ainvoke(asked, config=config),
                                    emit=not output_guard.block)
+        response = personal.show_message(response)
         # prima di metterla nello state giudichiamo: se blocchiamo, i tool non partono proprio
         return {"messages": [await output_guard.check(messages, response, runtime.context.user)]}
 
