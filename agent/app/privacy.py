@@ -6,9 +6,11 @@ strano, come "Il/la sottoscritto/a (cognome, nome e matricola)", senza conoscere
 
 Si nascondono:
 - dal profilo e dalla memoria nome, cognome, email, matricola, codice fiscale, data di nascita e cellulare;
-- dal modulo i valori dei campi delicati (SENSITIVE) che l'utente ha scritto a mano nella pagina.
-Restano visibili quello che l'utente scrive in chat o dà in un documento, tranne i dati qui sopra, e quello che serve a
-scegliere un'opzione o va diviso in più campi: il luogo di nascita, il corso, il dipartimento, l'indirizzo ricordato.
+- dal modulo i valori dei campi delicati (SENSITIVE) che l'utente ha scritto a mano nella pagina;
+- dalla chat, dai documenti, dai campi liberi e dalle richieste già inviate i dati che si riconoscono dalla forma, di
+  chiunque siano: IBAN, codice fiscale, email, numero di documento, matricola e telefono (recognize.py).
+Restano visibili il resto di quello che l'utente scrive o dà in un documento (salute, indirizzi, nomi di altri), e quello
+che serve a scegliere un'opzione o va diviso in più campi: il luogo di nascita, il corso, il dipartimento.
 """
 
 import json
@@ -16,9 +18,10 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, SystemMessage, ToolMessage
 
 from .forms.values import as_text
+from .recognize import phone, replace_shapes
 
 PLACEHOLDER = re.compile(r"\{\{([^{}]{1,200})\}\}")
 # Un segnaposto più lungo di così non esiste: il testo che resta aperto con "{{" non si trattiene oltre.
@@ -32,7 +35,10 @@ SENSITIVE = re.compile(
 FILE_NAME = re.compile(r"[^\s«»\"'/\\]+\.(?:pdf|jpe?g|png)\b", re.IGNORECASE)
 # I tool a cui serve il valore vero. In una ricerca sul web un dato personale non deve arrivare: lì resta il segnaposto.
 NEED_VALUES = ("set_field", "remember", "suggest_follow_up_suggestions")
-NOT_SHOWN = "Nei messaggi i dati personali dell'utente sono segnaposto come {{NOME}}: non scriverli nella risposta."
+NOT_SHOWN = ("Nei messaggi i dati personali sono segnaposto come {{NOME}}: al loro posto l'utente legge il valore vero. "
+             "Scrivili solo se servono alla risposta, per esempio il contatto che gli ha dato un ufficio.")
+# I tool che rendono testi scritti dall'utente o a lui. Gli altri danno pagine pubbliche, con i contatti degli uffici.
+PRIVATE_RESULTS = ("list_my_tickets", "get_my_ticket")
 
 
 def sensitive(field_id: str) -> bool:
@@ -62,11 +68,6 @@ def _json(text: str) -> Any:
         return None
 
 
-def _phone(text: str) -> str:
-    """Il numero come lo accetta un campo numerico: senza spazi e senza il prefisso italiano."""
-    return re.sub(r"^(\+|00)39(?=\d{8,})", "", re.sub(r"[\s./()-]", "", text))
-
-
 def _dates(text: str) -> list[str]:
     """Una data di nascita come si può trovare scritta; la prima, gg/mm/aaaa, la accettano tutti i campi data."""
     if match := re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)", text):
@@ -91,7 +92,7 @@ def profile_values(user) -> dict[str, list[str]]:
         return {}
     taxpayer, memory = user.taxpayer_data, (user.memory.values if user.memory else {})
     birthday = (taxpayer.date if taxpayer else "") or memory.get("data_di_nascita", "")
-    phone = memory.get("cellulare", "")
+    mobile = memory.get("cellulare", "")
     found = {
         "NOME": [user.first_name],
         "COGNOME": [user.last_name],
@@ -99,7 +100,7 @@ def profile_values(user) -> dict[str, list[str]]:
         "MATRICOLA": [str(user.identifier or "") or memory.get("matricola", "")],
         "CODICE_FISCALE": [(taxpayer.taxpayer_id if taxpayer else "") or memory.get("codice_fiscale", "")],
         "DATA_DI_NASCITA": _dates(birthday.strip()),
-        "CELLULARE": [_phone(phone), phone],
+        "CELLULARE": [phone(mobile), mobile],
         "EMAIL_PERSONALE": [memory.get("email_personale", "")],
     }
     cleaned = {name: [" ".join(value.split()) for value in values if value and value.strip()]
@@ -117,6 +118,9 @@ class PersonalData:
                         if sensitive(field_id) and not isinstance(value, (bool, dict)) and value not in (None, "", [])
                         and as_text(value) != as_text(written.get(field_id))}
         self.real = {name.casefold(): values[0] for name, values in profile.items()}
+        # i dati riconosciuti dalla forma in questa richiesta: chi nasconde e chi rimette sono istanze diverse
+        self.found: dict[str, str] = user.found if user is not None else {}
+        self.mine = {values[0].casefold(): f"{{{{{name}}}}}" for name, values in reversed(profile.items())}
         # quello che si riconosce ovunque, e i nomi da soli: "Rosa" o "Greco" possono essere anche altro
         everywhere = [(value, f"{{{{{name}}}}}") for name, values in profile.items() for value in values
                       if name not in ("NOME", "COGNOME")]
@@ -147,17 +151,38 @@ class PersonalData:
         # i più lunghi prima: un'email può contenere la matricola
         self.everywhere += [(_whole(value), name) for value, name in sorted(everywhere, key=lambda x: -len(x[0]))]
 
-    def hide(self, text: str) -> str:
+    def hide(self, text: str, public: bool = False) -> str:
         """Il testo senza i dati che si riconoscono da soli: nome e cognome insieme, email, numeri, codice fiscale, e senza
-        chi è l'utente nei nomi dei file."""
+        chi è l'utente nei nomi dei file. In un testo `public` i dati nuovi, come i contatti di un ufficio, restano."""
         text = FILE_NAME.sub(lambda match: self._hide_file(match.group()), text)
         for pattern, name in self.everywhere:
             text = pattern.sub(lambda _, name=name: name, text)
+        text = replace_shapes(text, (lambda _, value: self._known(value)) if public else self._name)
+        # un dato già riconosciuto lo è anche dove manca quello che lo faceva riconoscere, come la parola "matricola"
+        for name, value in self.found.items():
+            if len(value) >= 5:
+                text = _whole(value).sub(f"{{{{{name}}}}}", text)
         return text
 
-    def hide_names(self, text: str) -> str:
+    def _known(self, value: str) -> str | None:
+        """Il segnaposto di un valore già visto."""
+        return self.mine.get(value.casefold()) or next(
+            (f"{{{{{name}}}}}" for name, real in self.found.items() if real.casefold() == value.casefold()), None)
+
+    def _name(self, kind: str, value: str) -> str:
+        """Il segnaposto di un valore riconosciuto dalla forma: {{EMAIL}}, o {{EMAIL_2}} se quello è già di un'altra."""
+        if known := self._known(value):
+            return known
+        name, number = kind, 1
+        while name.casefold() in self.real or name in self.found:
+            number += 1
+            name = f"{kind}_{number}"
+        self.found[name] = value
+        return f"{{{{{name}}}}}"
+
+    def hide_names(self, text: str, public: bool = False) -> str:
         """Come `hide`, e anche il nome o il cognome da solo: dove si parla di sicuro dell'utente."""
-        text = self.hide(text)
+        text = self.hide(text, public)
         for pattern, name in self.names:
             text = pattern.sub(lambda _, name=name: name, text)
         return text
@@ -170,7 +195,8 @@ class PersonalData:
         if isinstance(value, list):
             return f"{{{{campo:{field_id}}}}}" if mine else value
         text = str(value)
-        hidden = self.exact.get(" ".join(text.split()).casefold()) or self.hide_names(text)
+        # da solo un numero di matricola non si riconosce, ma se era in chat è già noto
+        hidden = self.exact.get(" ".join(text.split()).casefold()) or self._known(text) or self.hide_names(text)
         if mine and not only_placeholders(hidden):
             return f"{{{{campo:{field_id}}}}}"
         return hidden if hidden != text else value
@@ -206,7 +232,8 @@ class PersonalData:
         return file_name
 
     def _real(self, match: re.Match) -> Any:
-        return self.real.get(match.group(1).strip().casefold())
+        name = match.group(1).strip()
+        return self.real.get(name.casefold(), self.found.get(name.upper()))
 
     @staticmethod
     def _written(real: Any, otherwise: str) -> str:
@@ -216,11 +243,16 @@ class PersonalData:
 
     def _hide_message(self, message: AnyMessage) -> AnyMessage:
         if isinstance(message, ToolMessage):
-            return message.model_copy(update={"content": _each_text(message.content, self._hide_result)})
+            public = message.name not in PRIVATE_RESULTS
+            return message.model_copy(update={"content": _each_text(
+                message.content, lambda text: self._hide_result(text, public))})
         if not isinstance(message, AIMessage):
-            return message.model_copy(update={"content": _each_text(message.content, self.hide)})
+            # le istruzioni e lo schema del modulo sono testi nostri o di uniTicket, non dell'utente
+            public = isinstance(message, SystemMessage)
+            return message.model_copy(update={"content": _each_text(message.content, lambda text: self.hide(text, public))})
         calls = [{**call, "args": self._hide_args(call)} for call in message.tool_calls]
-        return message.model_copy(update={"content": _each_text(message.content, self.hide_names), "tool_calls": calls})
+        return message.model_copy(update={
+            "content": _each_text(message.content, lambda text: self.hide_names(text, public=True)), "tool_calls": calls})
 
     def _hide_args(self, call: dict) -> dict:
         args = call["args"]
@@ -230,12 +262,12 @@ class PersonalData:
             return {**args, "value": self.hide_names(args["value"])}
         return args
 
-    def _hide_result(self, text: str) -> str:
+    def _hide_result(self, text: str, public: bool) -> str:
         """Il risultato di un tool. Quello di set_field dice il campo: il suo valore si nasconde come nel modulo, anche
         dentro il messaggio d'errore."""
         result = _json(text)
         if not isinstance(result, dict) or "field_id" not in result:
-            return self.hide(text)
+            return self.hide(text, public)
         for key in ("value", "current_value"):
             real = result.get(key)
             hidden = self.hide_value(str(result["field_id"]), real)

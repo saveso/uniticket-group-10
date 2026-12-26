@@ -512,6 +512,12 @@
   border-radius: 0.875rem;
   background: #fff;
 }
+.assistant-widget .assistant-note {
+  margin: 0.5rem 0.25rem 0;
+  color: var(--assistant-muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
 .assistant-compose:focus-within {
   outline: 2px solid var(--assistant-color);
   outline-offset: -2px;

@@ -1,6 +1,6 @@
 import json
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from pydantic.json_schema import SkipJsonSchema
 from .api import UniTicketAPI
 from ..privacy import profile_values
@@ -40,6 +40,12 @@ class UserContext(BaseModel):
         "cellulare (phone), email_personale (personal email), indirizzo (home address), corso (degree course), "
         "dipartimento (department), carriera_precedente (previous career), matricola, codice_fiscale, data_di_nascita, "
         "luogo_di_nascita, struttura_di_afferenza (staff office or unit), qualifica (job title or role)."))
+    # I dati riconosciuti nei testi di questa richiesta e il loro segnaposto (privacy.py): l'utente si crea a ogni messaggio.
+    _found: dict[str, str] = PrivateAttr(default_factory=dict)
+
+    @property
+    def found(self) -> dict[str, str]:
+        return self._found
 
     def for_search(self) -> str:
         """Quello che il triage sa dell'utente: niente che dica chi è, perché per trovare un modulo non serve e il modello

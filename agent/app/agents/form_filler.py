@@ -141,7 +141,8 @@ between double braces instead of the value, such as {{NOME}}, {{EMAIL}} or {{cam
 - A field with a placeholder is already filled: do not ask for it.
 - Use only placeholders you can read in the context, in the form or in the messages: never invent one. If a value has no
   placeholder, you do not have it: ask the user.
-- In your answers name the data ("your email"), do not write the placeholder, unless the user asks for the value.
+- In your answers name the data ("your email") instead of writing the placeholder. If the user asks for a value, write its
+  placeholder: the user reads the real value in its place.
 
 #Departments#
 

@@ -77,12 +77,12 @@ def test_how_the_model_reads_a_field(field_id, value, hidden):
     assert PersonalData(ADA, {field_id: value}).hide_value(field_id, value) == hidden
 
 
-def test_what_the_agent_wrote_from_the_chat_stays_readable_and_what_is_by_hand_does_not():
+def test_what_the_agent_wrote_from_the_chat_is_hidden_only_if_it_has_a_shape_and_what_is_by_hand_always():
     fields = {"telefono": "3331112223", "residente_in": "Rende", "iban": "IT60X0542811101000000123456"}
     messages = [ToolMessage(json.dumps({"ok": True, "field_id": "telefono", "value": "3331112223"}), tool_call_id="1"),
                 ToolMessage(json.dumps({"ok": False, "field_id": "iban"}), tool_call_id="2"), ToolMessage("[]", tool_call_id="3")]
     personal = PersonalData(ADA, fields, written_by_agent(messages))
-    assert personal.hide_values(fields) == {"telefono": "3331112223", "residente_in": "{{campo:residente_in}}",
+    assert personal.hide_values(fields) == {"telefono": "{{TELEFONO}}", "residente_in": "{{campo:residente_in}}",
                                             "iban": "{{campo:iban}}"}
     # cambiato a mano dopo che l'agente l'aveva scritto
     changed = PersonalData(ADA, {"telefono": "3339998887"}, written_by_agent(messages))

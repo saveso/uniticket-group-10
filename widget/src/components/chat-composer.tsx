@@ -95,6 +95,9 @@ export function ChatComposer() {
             </ComposerPrimitive.Send>
           )}
         </div>
+        <p className="assistant-note">
+          {t("Non scrivere password, né dati sulla salute se non servono al modulo.")}
+        </p>
       </ComposerPrimitive.Root>
     </>
   );
