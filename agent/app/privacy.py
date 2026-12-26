@@ -28,6 +28,8 @@ SENSITIVE = re.compile(
     r"codice fiscale|\biban\b|passaporto|carta d.? ?identit|numero del documento|cellular|telefon|recapito tel|"
     r"e-?mail|\bmail\b|posta elettronica|^contatti$|matricola|nascita|\bnat[oa]\b|residen|domicil|^indirizzo$|"
     r"^via e numero civico|^via piazza$|^cap$|disabil|invalidit|\bdsa\b|patolog|diagnos")
+# Un file si chiama spesso con il nome o la matricola di chi lo manda: "domanda-mario-rossi.pdf", "231045_foto.jpg".
+FILE_NAME = re.compile(r"[^\s«»\"'/\\]+\.(?:pdf|jpe?g|png)\b", re.IGNORECASE)
 # I tool a cui serve il valore vero. In una ricerca sul web un dato personale non deve arrivare: lì resta il segnaposto.
 NEED_VALUES = ("set_field", "remember", "suggest_follow_up_suggestions")
 NOT_SHOWN = "Nei messaggi i dati personali dell'utente sono segnaposto come {{NOME}}: non scriverli nella risposta."
@@ -134,13 +136,21 @@ class PersonalData:
             if not isinstance(value, list) and ("@" in str(value) or len(re.findall(r"\d", str(value))) >= 5):
                 everywhere.append((" ".join(str(value).split()), f"{{{{campo:{field_id}}}}}"))
         first, last = (profile.get(name, [""])[0] for name in ("NOME", "COGNOME"))
+        # nel nome di un file le parole sono unite da trattini, o attaccate
+        parts = [(first + last, "{{NOME}}{{COGNOME}}"), (last + first, "{{COGNOME}}{{NOME}}")] if first and last else []
+        parts += [(word, f"{{{{{name}}}}}") for name in ("COGNOME", "NOME", "MATRICOLA", "CODICE_FISCALE")
+                  for value in profile.get(name, []) for word in value.split() if len(word) > 2]
+        self.in_files = [(re.compile(rf"(?<![^\W_]){re.escape(''.join(part.split()))}(?![^\W_])", re.IGNORECASE), name)
+                         for part, name in parts]
         self.everywhere = [(_whole(f"{first} {last}"), "{{NOME}} {{COGNOME}}"),
                            (_whole(f"{last} {first}"), "{{COGNOME}} {{NOME}}")] if first and last else []
         # i più lunghi prima: un'email può contenere la matricola
         self.everywhere += [(_whole(value), name) for value, name in sorted(everywhere, key=lambda x: -len(x[0]))]
 
     def hide(self, text: str) -> str:
-        """Il testo senza i dati che si riconoscono da soli: nome e cognome insieme, email, numeri, codice fiscale."""
+        """Il testo senza i dati che si riconoscono da soli: nome e cognome insieme, email, numeri, codice fiscale, e senza
+        chi è l'utente nei nomi dei file."""
+        text = FILE_NAME.sub(lambda match: self._hide_file(match.group()), text)
         for pattern, name in self.everywhere:
             text = pattern.sub(lambda _, name=name: name, text)
         return text
@@ -189,6 +199,11 @@ class PersonalData:
         calls = [{**call, "args": self.show(call["args"])} if call["name"] in NEED_VALUES else call
                  for call in answer.tool_calls]
         return answer.model_copy(update={"content": _each_text(answer.content, self.show), "tool_calls": calls})
+
+    def _hide_file(self, file_name: str) -> str:
+        for pattern, name in self.in_files:
+            file_name = pattern.sub(lambda _, name=name: name, file_name)
+        return file_name
 
     def _real(self, match: re.Match) -> Any:
         return self.real.get(match.group(1).strip().casefold())

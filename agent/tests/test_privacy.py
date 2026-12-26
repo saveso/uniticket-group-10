@@ -38,6 +38,18 @@ def test_what_is_hidden_in_a_text(text, hidden):
     assert PersonalData(ADA).hide(text) == hidden
 
 
+@pytest.mark.parametrize("name, hidden", [
+    ("domanda-marta-greco.pdf", "domanda-{{NOME}}-{{COGNOME}}.pdf"),
+    ("GRECO_Marta_231045.PDF", "{{COGNOME}}_{{NOME}}_{{MATRICOLA}}.PDF"),
+    ("martagreco.jpg", "{{NOME}}{{COGNOME}}.jpg"),
+    ("Marta Greco domanda.pdf", "{{NOME}} {{COGNOME}} domanda.pdf"),
+    ("autocertificazione.pdf", "autocertificazione.pdf"),
+    ("grecoantico-martabella.png", "grecoantico-martabella.png"),  # parole più lunghe, non è lei
+])
+def test_a_file_name_does_not_say_who_the_user_is(name, hidden):
+    assert PersonalData(ADA).hide(f"File: {name} «{name}»") == f"File: {hidden} «{hidden}»"
+
+
 @pytest.mark.parametrize("written, real", [
     ("{{COGNOME}} {{NOME}}, matricola {{MATRICOLA}}", "Greco Marta, matricola 231045"),
     ("{{cellulare}}", "3471234567"),  # come lo accetta un campo numerico
@@ -212,7 +224,7 @@ def test_the_form_gets_the_real_values_and_the_model_never_sees_them(monkeypatch
              enumerate({"sottoscritto": "{{COGNOME}} {{NOME}}", "matricola": "{{MATRICOLA}}", "motivo": "{{INVENTATO}}"}.items())]
     model = Model(AIMessage("", tool_calls=calls), AIMessage("La tua email è {{EMAIL}}. Qual è il motivo?"))
     state = run(monkeypatch, model, [HumanMessage("compilalo, sono Marta Greco")], fields={"telefono": "3331112223"},
-                document={"name": "carta.pdf", "text": f"GRECO\nMARTA\n{CF}\nCosenza"})
+                document={"name": "carta-marta-greco.pdf", "text": f"GRECO\nMARTA\n{CF}\nCosenza"})
 
     assert state["form_fields"] == {"telefono": "3331112223", "sottoscritto": "Greco Marta", "matricola": "231045"}
     assert state["messages"][-1].text == "La tua email è marta.greco@studenti.unical.it. Qual è il motivo?"
@@ -222,7 +234,7 @@ def test_the_form_gets_the_real_values_and_the_model_never_sees_them(monkeypatch
     for received in model.received:
         text = "\n".join(str((m.content, getattr(m, "tool_calls", ""))) for m in received if not (
             isinstance(m, SystemMessage) and m.text.startswith("#Background#")))
-        for private in (*PRIVATE, "GRECO", "MARTA", "3331112223"):
+        for private in (*PRIVATE, "GRECO", "MARTA", "3331112223", "marta-greco"):
             assert private not in text, private
         assert "{{campo:telefono}}" in text
 
@@ -237,6 +249,16 @@ def test_after_filling_a_form_the_search_does_not_reread_the_personal_data(monke
     text = str([(m.content, getattr(m, "tool_calls", "")) for m in model.received[0]])
     assert "Marta" not in text and "segnaposto" in text
     assert state["messages"][-1].text == "Quale, Marta?"
+
+
+def test_the_search_with_a_document_does_not_read_who_sent_it(monkeypatch):
+    model = Model(AIMessage("Quale?"))
+    run(monkeypatch, model, [HumanMessage("cosa ci faccio?")], category_id=None,
+        document={"name": "carta-marta-greco.pdf", "text": f"Marta Greco, {CF}, chiede un certificato"})
+    text = "\n".join(m.text for m in model.received[0][1:])
+    assert "chiede un certificato" in text
+    for private in ("marta-greco", "Marta", CF):
+        assert private not in text
 
 
 def test_a_new_search_reads_the_messages_as_they_are(monkeypatch):
