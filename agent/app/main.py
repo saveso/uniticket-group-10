@@ -12,13 +12,14 @@ from ag_ui.encoder import EventEncoder
 from fastapi import Depends, FastAPI, HTTPException, Header, Request
 from fastapi.responses import StreamingResponse
 from langgraph.checkpoint.memory import InMemorySaver
-from pydantic import Field, TypeAdapter
+from pydantic import Base64Bytes, BaseModel, Field, TypeAdapter
 
 from .client.api import FormSchema, TicketCategory, UniTicketAPI
 from .client.client import UniTicketClient
 from .conversations import DAY, ConversationStore, open_store, retention_days, shown_messages
 from .client.context import ConversationContext
 from .client.page import PageClient
+from .client.page_document import document_answer
 from .client.page_search import PageSearch
 from .ag_ui.mapper import map_conversation_context
 
@@ -165,6 +166,16 @@ async def run_agent_for_extension(input_data: RunAgentInput, request: Request):
         logger.warning("Il modulo o il catalogo mandato dall'estensione non è valido: %s", error)
         raise HTTPException(status_code=422, detail="Invalid page data") from error
     return await answer(input_data, request, request_data, lambda: page)
+
+
+class DocumentFile(BaseModel):
+    name: str
+    content: Base64Bytes
+
+
+@app.post("/extension/document", dependencies=[Depends(require_extension)])
+async def read_document_for_extension(file: DocumentFile):
+    return StreamingResponse(document_answer(file.name, file.content), media_type="application/json")
 
 
 @app.get("/extension/conversation/{thread_id}/messages", dependencies=[Depends(require_extension)])

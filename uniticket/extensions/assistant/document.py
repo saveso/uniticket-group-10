@@ -8,6 +8,8 @@ protocollo scritto sopra come testo) o una foto in JPEG o PNG si legge con l'OCR
 testo può avere errori di lettura. Prima della lettura ogni pagina si ingrandisce se è piccola e si raddrizza se è
 storta; Tesseract usa una soglia locale (Sauvola), che regge la luce non uniforme delle foto. Un codice fiscale letto
 con un errore tipico dell'OCR si corregge, ma solo quando la correzione è sicura.
+
+Qui non c'è niente di Django: lo stesso file sta anche nell'agente dell'estensione del browser (agent/Dockerfile).
 """
 
 import io
@@ -22,11 +24,6 @@ from codicefiscale import codicefiscale
 from PIL import Image, ImageChops, ImageFilter, ImageOps, UnidentifiedImageError
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
-from rest_framework.authentication import SessionAuthentication
-from rest_framework.parsers import MultiPartParser
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
-from rest_framework.views import APIView
 
 logger = logging.getLogger(__name__)
 
@@ -82,10 +79,6 @@ def clean(text: str) -> str:
     """Il testo senza righe vuote ripetute e spazi in fondo alle righe."""
     lines = [line.rstrip() for line in text.replace("\r", "\n").replace("\f", "\n").split("\n")]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
-
-
-def problem(status: int, detail: str) -> Response:
-    return Response({"detail": detail}, status=status)
 
 
 def tesseract(image: bytes) -> str:
@@ -268,24 +261,9 @@ def read(content: bytes) -> tuple[str, int, bool]:
     return text, pages, ocr
 
 
-class DocumentTextView(APIView):
-    """`POST /api/assistant/document/` con il campo `file`: risponde con nome, pagine, testo e se è servito l'OCR."""
-
-    authentication_classes = [SessionAuthentication]
-    permission_classes = [IsAuthenticated]
-    parser_classes = [MultiPartParser]
-
-    def post(self, request):
-        upload = request.FILES.get("file")
-        if upload is None:
-            return problem(400, "Nessun file ricevuto.")
-        if upload.size > MAX_BYTES:
-            return problem(413, "Il file è troppo grande: al massimo 10 MB.")
-        try:
-            text, pages, ocr = read(upload.read())
-        except Unreadable as error:
-            if error.status == 422:
-                logger.info("Documento non letto (utente %s): %s", request.user.pk, error.detail)
-            return problem(error.status, error.detail)
-        name = " ".join(str(upload.name).split())[:MAX_NAME]
-        return Response({"name": name, "pages": pages, "text": text, "ocr": ocr})
+def read_upload(name: str, content: bytes) -> dict:
+    """La risposta per il widget: nome, pagine, testo e se è servito l'OCR. Un file che non si legge è `Unreadable`."""
+    if len(content) > MAX_BYTES:
+        raise Unreadable(413, "Il file è troppo grande: al massimo 10 MB.")
+    text, pages, ocr = read(content)
+    return {"name": " ".join(name.split())[:MAX_NAME], "pages": pages, "text": text, "ocr": ocr}

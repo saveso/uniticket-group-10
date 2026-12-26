@@ -1,7 +1,10 @@
 """L'ingresso dell'estensione del browser: il modulo arriva dalla pagina, il cookie di uniTicket non serve."""
 
 import asyncio
+import base64
 import json
+import time
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -9,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from app import main
 from app.client.api import FormSchema, UniTicketAPI
+from app.client import page_document
 from app.client.page import PageClient
 from app.client.page_search import PageSearch
 from helpers import ids, make_category
@@ -108,6 +112,50 @@ def test_the_entry_is_closed_unless_it_is_turned_on(monkeypatch):
     client = TestClient(main.app)
     assert client.post("/extension/conversation", json=BODY).status_code == 404
     assert client.get("/extension/conversation/t1/messages").status_code == 404
+    assert client.post("/extension/document", json=FILE).status_code == 404
+
+
+FILE = {"name": "a.pdf", "content": base64.b64encode(b"%PDF-1").decode()}
+
+
+class Unreadable(Exception):
+    status, detail = 422, "Non riesco a leggere questo PDF."
+
+
+def reader(read_upload):
+    """Al posto di document.py, che c'è solo nell'immagine dell'estensione."""
+    return SimpleNamespace(read_upload=read_upload, Unreadable=Unreadable)
+
+
+def refuse(name, content):
+    raise Unreadable
+
+
+@pytest.mark.parametrize("read_upload, answer", [
+    (lambda name, content: {"name": name, "text": content.decode()}, {"status": 200, "name": "a.pdf", "text": "%PDF-1"}),
+    (refuse, {"status": 422, "detail": "Non riesco a leggere questo PDF."}),
+    (lambda name, content: 1 / 0, {"status": 500, "detail": "Non riesco a leggere il documento."}),
+])
+def test_a_document_is_read_by_the_agent(monkeypatch, read_upload, answer):
+    monkeypatch.setenv("EXTENSION_ENABLED", "1")
+    monkeypatch.setattr("app.document", reader(read_upload), raising=False)
+    response = TestClient(main.app).post("/extension/document", json=FILE)
+    assert response.status_code == 200 and response.json() == answer
+
+
+def test_while_a_long_scan_is_read_something_keeps_arriving(monkeypatch):
+    monkeypatch.setattr(page_document, "WAIT", 0.01)
+    monkeypatch.setattr("app.document", reader(lambda name, content: time.sleep(0.1) or {"text": "ciao"}), raising=False)
+    answer = TestClient(main.app)
+    monkeypatch.setenv("EXTENSION_ENABLED", "1")
+    body = answer.post("/extension/document", json=FILE).text
+    assert body.startswith("  ") and json.loads(body) == {"status": 200, "text": "ciao"}
+
+
+def test_without_the_reader_the_user_is_told(monkeypatch):
+    monkeypatch.setenv("EXTENSION_ENABLED", "1")
+    response = TestClient(main.app).post("/extension/document", json=FILE)
+    assert response.json()["status"] == 503
 
 
 def test_a_message_from_the_extension_uses_the_form_of_the_page(monkeypatch):

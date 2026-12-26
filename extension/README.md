@@ -29,7 +29,7 @@ Gli indirizzi dell'agente e dei siti stanno in `config.json`; dopo una modifica 
 `npm run build:unical` legge `config.unical.json` e fa `extension/dist-unical`, che parte solo su `https://ticket.unical.it`.
 L'agente resta quello sul PC, quindi l'ambiente di prova va acceso. Le due estensioni possono stare insieme in Chrome.
 
-Lì nome, cognome, email e messaggi sono quelli veri e arrivano al modello scelto nel `.env`; una richiesta inviata arriva
+Lì i dati sono quelli veri: vedi [Dati](#dati) per cosa arriva al modello scelto nel `.env`. Una richiesta inviata arriva
 all'ufficio.
 
 ## Come funziona
@@ -41,12 +41,18 @@ all'ufficio.
 | `src/page.ts` | trova il modulo aperto, mette i segni che il widget si aspetta, legge nome ed email da *Account* |
 | `src/catalog.ts` | legge le richieste che l'utente può aprire dalle pagine *Nuova richiesta*, e le descrizioni dalle API |
 | `src/server.ts` | risponde al widget al posto del nostro Django e aggiunge a ogni messaggio modulo, catalogo e utente |
+| `src/file.ts` | tiene da parte il file mandato in chat, perché uniTicket ricarica la pagina quando si apre un modulo |
 | `src/agent.ts`, `src/background.ts` | portano i messaggi all'agente attraverso il service worker |
 | `src/widget.ts` | l'unico punto che usa `../widget`: per staccare l'estensione dal repo si cambia solo questo |
 
 Dal lato dell'agente c'è un ingresso a parte, `/extension/conversation`, **spento** se `EXTENSION_ENABLED` non è `1`. Usa
 `app/client/page.py`, che risponde con il modulo e il catalogo mandati dalla pagina invece di chiamare uniTicket, e
 `app/client/page_search.py`, che cerca nel catalogo con lo stesso modello di embedding di uniTicket.
+
+I documenti allegati alla chat (PDF e foto, fino a 10 MB) li legge `/extension/document` con lo stesso codice del nostro
+Django, `uniticket/extensions/assistant/document.py`: per questo l'immagine dell'agente ha un target a parte, `extension`,
+con Tesseract. Una scansione può chiedere più di 30 secondi, e Chrome spegnerebbe il service worker: mentre legge, l'agente
+manda degli spazi.
 
 Il catalogo costa una pagina per struttura (una cinquantina, più una trentina di chiamate alle API), quattro alla volta: si
 legge quando l'utente apre la chat e resta nel browser per un giorno. Se le API sono spente ci sono solo i nomi, e mancano
@@ -55,15 +61,20 @@ le richieste aperte a tutti, che uniTicket non mette negli elenchi.
 ## Dati
 
 - Il cookie di uniTicket e il token CSRF restano nel browser.
-- All'agente, e quindi ai fornitori dei modelli, vanno i messaggi, il modulo aperto con i valori scritti, nome, cognome ed
-  email. Il codice fiscale del profilo non si legge: se serve, l'assistente lo chiede.
+- All'agente vanno i messaggi, i documenti allegati, il modulo aperto con i valori scritti, nome, cognome ed email. Il codice
+  fiscale del profilo non si legge: se serve, l'assistente lo chiede.
+- Ai fornitori dei modelli vanno i messaggi, il testo dei documenti e il modulo, con dei segnaposto al posto dei dati
+  dell'utente (`agent/app/privacy.py`). Il file non ci va mai: si legge nell'agente e si butta.
+- Il file dell'ultimo documento mandato resta nella memoria di Chrome finché il browser è aperto, per poterlo allegare al
+  modulo: vale solo per quella persona e quella conversazione.
 - Nel browser restano il numero dell'ultima conversazione, per riprenderla entro 12 ore, e il catalogo. Sono legati a nome
   ed email: chi entra dopo con un altro utente non li vede.
 
 ## Limiti
 
 - Non legge le richieste già inviate: l'assistente rimanda alla Dashboard.
-- Documenti allegati alla chat e memoria dei dati non ci sono ancora: i loro pulsanti sono nascosti.
+- La memoria dei dati non c'è ancora: il suo pulsante è nascosto.
+- Un file oltre i 7 MB circa si legge, ma dopo un cambio di pagina non si può più allegare da soli: lo sceglie l'utente.
 - Il controllo finale è fatto con i vincoli scritti nella pagina; uniTicket ricontrolla tutto all'invio.
 - L'ingresso dell'agente non ha un accesso: prima di metterlo su un server ne serve uno.
 - Se uniTicket cambia l'HTML dei moduli, `src/schema.ts` va aggiornato.

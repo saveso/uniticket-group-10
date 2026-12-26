@@ -86,6 +86,7 @@ services:
     build:
       context: .
       dockerfile: agent/Dockerfile
+      target: agent
     volumes:
       - agent-data:/data
     expose:

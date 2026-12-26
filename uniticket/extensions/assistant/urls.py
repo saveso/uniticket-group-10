@@ -4,7 +4,7 @@ from .thread import CreateThreadView, CurrentThreadView, ThreadMessagesView
 
 from .api import AgentProxyView
 from .catalog import AvailableCategoriesView, AvailableStructuresView
-from .document import DocumentTextView
+from .document_api import DocumentTextView
 from .memory import MemoryValueView, MemoryView
 
 from .search import CategorySearchView

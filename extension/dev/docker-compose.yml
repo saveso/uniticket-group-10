@@ -32,6 +32,8 @@ services:
     extends:
       file: ../../docker-compose.yml
       service: agent
+    build:
+      target: extension
     depends_on: !reset []
     environment:
       # l'ingresso dell'estensione non ha un accesso: acceso solo qui, e solo su questo PC

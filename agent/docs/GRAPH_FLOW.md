@@ -146,7 +146,7 @@ was already streamed.
 
 The widget lets the user attach a PDF or a photo in JPEG or PNG. Django (`POST
 /api/assistant/document/`, [document.py](../../uniticket/extensions/assistant/document.py)) reads its text and does not
-keep the file: at most 10 MB, 30 pages and 20000 characters. A PDF with text is read directly. A scan (a PDF made only
+keep the file (in the browser extension the agent does it, at `POST /extension/document`, with the same code): at most 10 MB, 30 pages and 20000 characters. A PDF with text is read directly. A scan (a PDF made only
 of images, at most 5 pages) or a photo is read with Tesseract OCR, in Italian and English: each page is enlarged if
 small, straightened if tilted up to 10 degrees, and Tesseract uses a local threshold (Sauvola) that copes with uneven
 light. A fiscal code read with a typical OCR mistake (0 for O, 6 for G) is corrected only when exactly one correction

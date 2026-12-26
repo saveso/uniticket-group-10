@@ -1,11 +1,13 @@
 import { agentFetch } from "./agent";
 import { CATALOG_LIFE, readCatalog, type Category, type SavedCatalog } from "./catalog";
+import { fileOf, toBase64, type SavedFile } from "./file";
 import { accountUrl, markForm, newTicketUrl, readOpenForm, readUser, type PageUser } from "./page";
 import { createBackend, ownerOf, type SavedThread } from "./server";
 import { mountAssistantWidget } from "./widget";
 
 const THREAD = "thread";
 const CATALOG = "catalog";
+const FILE = "file";
 /** In questa scheda la chat era aperta: uniTicket ricarica la pagina a ogni passaggio, e la chiuderebbe. */
 const OPEN = "assistente-uniticket-aperto";
 
@@ -57,6 +59,32 @@ function start(account: string) {
     saveThread: (thread) => chrome.storage.local.set({ [THREAD]: thread }),
   });
 
+  const sentFile = {
+    load: async () => {
+      const saved = (await chrome.storage.session.get(FILE))[FILE] as SavedFile | undefined;
+      if (!saved) return null;
+      const thread = await load<SavedThread>(THREAD);
+      const file = fileOf(saved, ownerOf(await user()), thread?.id);
+      if (!file) await chrome.storage.session.remove(FILE);
+      return file;
+    },
+    save: async (file: File) => {
+      // prima si toglie quello di prima: se questo non ci sta (oltre i 7 MB circa) non deve restare l'altro
+      await chrome.storage.session.remove(FILE);
+      const thread = await load<SavedThread>(THREAD);
+      if (!thread) return;
+      const { name, type } = file;
+      const saved: SavedFile = {
+        owner: thread.owner,
+        thread: thread.id,
+        name,
+        type,
+        content: await toBase64(file),
+      };
+      await chrome.storage.session.set({ [FILE]: saved });
+    },
+  };
+
   markForm();
   const root = document.createElement("div");
   root.id = "assistant-widget";
@@ -65,8 +93,8 @@ function start(account: string) {
   mountAssistantWidget(root, {
     request,
     language: document.documentElement.lang || "it",
-    // qui non c'è ancora chi legge i documenti e ricorda i dati (server.ts risponde 501)
-    documents: false,
+    sentFile,
+    // qui non c'è ancora chi ricorda i dati (server.ts risponde 501)
     memory: false,
     open: sessionStorage.getItem(OPEN) === "1",
     onOpenChange: (open) => {

@@ -1,5 +1,8 @@
 import { AGENT_PORT, allowed, type AgentReply, type AgentRequest } from "./messages";
 
+// Il file di un documento sta qui, in memoria finché Chrome è aperto: lo mette e lo riprende la pagina.
+chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_AND_UNTRUSTED_CONTEXTS" });
+
 /** Fa la richiesta all'agente e manda la risposta alla pagina un pezzo alla volta. Non passa nessun cookie. */
 async function forward(
   request: AgentRequest,

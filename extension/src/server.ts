@@ -1,5 +1,6 @@
 import type { AgentFetch } from "./agent";
 import type { Category } from "./catalog";
+import { MAX_FILE, toBase64 } from "./file";
 import type { OpenForm, PageUser } from "./page";
 
 /** L'ultima conversazione, e di chi è: sullo stesso browser può entrare un'altra persona. */
@@ -31,6 +32,17 @@ const NO_MEMORY = { enabled: false, asked: true, values: {} };
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
+
+/** Fa leggere un documento all'agente. Lo stato vero è nella risposta, che parte prima che il file sia stato letto. */
+async function readDocument(agent: AgentFetch, file: File): Promise<Response> {
+  if (file.size > MAX_FILE)
+    return json({ detail: "Il file è troppo grande: al massimo 10 MB." }, 413);
+  const body = JSON.stringify({ name: file.name, content: await toBase64(file) });
+  const response = await agent({ path: "/extension/document", method: "POST", body });
+  if (!response.ok) return response;
+  const { status, ...answer } = await response.json();
+  return json(answer, status);
+}
 
 /**
  * Risponde al widget al posto del nostro Django, che nell'uniTicket originale non c'è: tiene il numero della
@@ -86,6 +98,8 @@ export function createBackend({
         init?.signal,
       );
     }
+    if (path === "/api/assistant/document/")
+      return readDocument(agent, (init?.body as FormData).get("file") as File);
     return json({ detail: "Nell'estensione questa funzione non c'è ancora." }, 501);
   };
 }

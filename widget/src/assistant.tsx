@@ -37,8 +37,9 @@ export interface AssistantOptions {
   /** Se la chat parte aperta, per chi rimonta il widget a ogni pagina. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** Falso se chi risponde al widget non legge i documenti o non ricorda i dati: i loro pulsanti non si mostrano. */
-  documents?: boolean;
+  /** Tiene da parte il file dell'ultimo documento mandato, per chi rimonta il widget a ogni pagina. */
+  sentFile?: { load: () => Promise<File | null>; save: (file: File) => Promise<void> };
+  /** Falso se chi risponde al widget non ricorda i dati: il pulsante delle impostazioni non si mostra. */
   memory?: boolean;
 }
 
@@ -62,7 +63,7 @@ function AssistantSession({
   request: ownRequest,
   open,
   onOpenChange,
-  documents,
+  sentFile,
   memory,
   children,
 }: AssistantProps) {
@@ -116,7 +117,7 @@ function AssistantSession({
         initialThreadId={threadId}
         open={open}
         onOpenChange={onOpenChange}
-        documents={documents}
+        sentFile={sentFile}
         memory={memory}
       >
         {children}
@@ -131,7 +132,7 @@ function ActiveAssistantSession({
   initialThreadId,
   open,
   onOpenChange,
-  documents = true,
+  sentFile,
   memory: memoryShown = true,
   children,
 }: {
@@ -140,7 +141,7 @@ function ActiveAssistantSession({
   initialThreadId: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  documents?: boolean;
+  sentFile?: AssistantOptions["sentFile"];
   memory?: boolean;
   children?: ReactNode;
 }) {
@@ -157,9 +158,15 @@ function ActiveAssistantSession({
   // Il file del documento già mandato: l'agente può chiedere di allegarlo al modulo, dopo il sì dell'utente.
   const sentFileRef = useRef<File | null>(null);
 
+  useEffect(() => {
+    sentFile?.load().then(
+      (file) => (sentFileRef.current ??= file),
+      () => {},
+    );
+  }, [sentFile]);
+
   const documentState = useMemo<DocumentState>(
     () => ({
-      enabled: documents,
       attached,
       reading,
       error: documentError,
@@ -176,7 +183,7 @@ function ActiveAssistantSession({
       remove: () => setAttached(null),
       sentFile: () => sentFileRef.current,
     }),
-    [documents, attached, reading, documentError, request],
+    [attached, reading, documentError, request],
   );
 
   const formStateRef = useRef<FormSyncState>({
@@ -205,6 +212,7 @@ function ActiveAssistantSession({
         fetch: (input, init) =>
           sendToAgent(request, input, init, formStateRef.current, attachedRef.current, (sent) => {
             sentFileRef.current = sent.file;
+            sentFile?.save(sent.file).catch(() => {});
             // intanto l'utente può averne allegato un altro: quello resta
             if (attachedRef.current !== sent) return;
             attachedRef.current = null;
@@ -212,7 +220,7 @@ function ActiveAssistantSession({
           }),
         threadId,
       }),
-    [url, request, threadId],
+    [url, request, threadId, sentFile],
   );
 
   const suggestions = useFollowUpSuggestions(agent, selectedCategory);

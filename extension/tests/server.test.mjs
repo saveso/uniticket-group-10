@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { allowed } from "../src/messages.ts";
+import { fileOf, MAX_FILE, toBase64 } from "../src/file.ts";
 import { createBackend, THREAD_LIFE } from "../src/server.ts";
 
 globalThis.location = { href: "https://uniticket.example/tickets/new/a/b/" };
@@ -11,12 +12,13 @@ function setUp({
   user = MARIO,
   form = { category_id: 7, fields: [] },
   catalog = [{ id: 7 }],
+  answer = () => new Response("data: {}\n\n", { headers: { "Content-Type": "text/event-stream" } }),
 } = {}) {
   const state = { saved, sent: [], now: 1_000_000 };
   const request = createBackend({
     agent: async (message) => {
       state.sent.push(message);
-      return new Response("data: {}\n\n", { headers: { "Content-Type": "text/event-stream" } });
+      return answer();
     },
     form: () => form,
     catalog: async () => catalog,
@@ -77,21 +79,69 @@ test("saved messages are asked to the agent, everything else is not there yet", 
   const id = "0b0e1f6e-1111-4222-8333-944455556666";
   await request(`/api/assistant/thread/${id}/messages/`);
   assert.equal(state.sent[0].path, `/extension/conversation/${id}/messages`);
-  for (const path of ["/api/assistant/document/", "/api/assistant/memory/"])
-    assert.equal((await request(path, { method: "POST" })).status, 501);
+  assert.equal((await request("/api/assistant/memory/")).status, 501);
   assert.equal(state.sent.length, 1);
 });
 
-test("the service worker forwards only conversations", () => {
+test("the service worker forwards only conversations and documents", () => {
+  assert.ok(allowed("/extension/document"));
   assert.ok(allowed("/extension/conversation"));
   assert.ok(allowed("/extension/conversation/0b0e1f6e-1111-4222-8333-944455556666/messages"));
   for (const path of [
     "/conversation",
     "/extension/conversation/../health",
+    "/extension/document/altro",
     "https://altrove.it/",
     "",
     null,
     {},
   ])
     assert.ok(!allowed(path), String(path));
+});
+
+const attach = (request, file) => {
+  const body = new FormData();
+  body.append("file", file);
+  return request("/api/assistant/document/", { method: "POST", body });
+};
+
+test("the agent reads a document, and its answer has the right status", async () => {
+  // gli spazi arrivano mentre legge, lo stato vero solo alla fine
+  const answers = [
+    '  {"status": 200, "name": "a.pdf", "pages": 1, "text": "ciao", "ocr": false}',
+    ' {"status": 422, "detail": "Non riesco a leggere questo PDF."}',
+  ];
+  const { state, request } = setUp({ answer: () => new Response(answers.shift()) });
+  const file = new File([Uint8Array.from([0, 200, 255])], "a.pdf", { type: "application/pdf" });
+
+  const read = await attach(request, file);
+  assert.equal(read.status, 200);
+  assert.deepEqual(await read.json(), { name: "a.pdf", pages: 1, text: "ciao", ocr: false });
+  assert.equal(state.sent[0].path, "/extension/document");
+  assert.deepEqual(JSON.parse(state.sent[0].body), { name: "a.pdf", content: "AMj/" });
+
+  const refused = await attach(request, file);
+  assert.equal(refused.status, 422);
+  assert.deepEqual(await refused.json(), { detail: "Non riesco a leggere questo PDF." });
+});
+
+test("a file that is too big does not leave the page", async () => {
+  const { state, request } = setUp();
+  const refused = await attach(request, new File([new Uint8Array(MAX_FILE + 1)], "a.pdf"));
+  assert.equal(refused.status, 413);
+  assert.deepEqual(state.sent, []);
+});
+
+test("the file of a document comes back only to its owner and its conversation", async () => {
+  const bytes = Uint8Array.from({ length: 100_000 }, (_, i) => i % 256);
+  const content = await toBase64(new Blob([bytes]));
+  const saved = { owner: "mario", thread: "t", name: "a.png", type: "image/png", content };
+
+  const file = fileOf(saved, "mario", "t");
+  assert.deepEqual([file.name, file.type], ["a.png", "image/png"]);
+  assert.deepEqual(new Uint8Array(await file.arrayBuffer()), bytes);
+  assert.equal(fileOf(saved, "anna", "t"), null);
+  assert.equal(fileOf(saved, "mario", "altra"), null);
+  assert.equal(fileOf(saved, "mario", undefined), null);
+  assert.equal(fileOf(null, "mario", "t"), null);
 });

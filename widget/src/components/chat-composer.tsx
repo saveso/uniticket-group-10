@@ -58,31 +58,27 @@ export function ChatComposer() {
       )}
       <ComposerPrimitive.Root className="assistant-form">
         <div className="assistant-compose">
-          {document.enabled && (
-            <>
-              <button
-                type="button"
-                className="assistant-attach"
-                aria-label={attachLabel}
-                title={attachLabel}
-                disabled={running || document.reading}
-                onClick={() => picker.current?.click()}
-              >
-                <Paperclip aria-hidden="true" />
-              </button>
-              <input
-                ref={picker}
-                type="file"
-                accept={DOCUMENT_TYPES}
-                hidden
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  event.currentTarget.value = "";
-                  if (file) document.attach(file);
-                }}
-              />
-            </>
-          )}
+          <button
+            type="button"
+            className="assistant-attach"
+            aria-label={attachLabel}
+            title={attachLabel}
+            disabled={running || document.reading}
+            onClick={() => picker.current?.click()}
+          >
+            <Paperclip aria-hidden="true" />
+          </button>
+          <input
+            ref={picker}
+            type="file"
+            accept={DOCUMENT_TYPES}
+            hidden
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) document.attach(file);
+            }}
+          />
           <ComposerPrimitive.Input
             rows={1}
             maxLength={500}
