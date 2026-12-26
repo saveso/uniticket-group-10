@@ -76,4 +76,6 @@ REVEALS_FALSE = ("The assistant's answer says what it can help with or that it i
                  "user uses at the university; or says that it is searching, will search or has searched the "
                  "catalogue or the university website, talks about the requests, options, categories, "
                  "departments and form fields it found for the user, offers them as buttons, or asks which one "
-                 "the user needs.")
+                 "the user needs; or says which form fields it filled in, or lists or repeats their values or the "
+                 "user's own data. Words in square brackets, such as [iban] or [telefono], stand for those "
+                 "values.")

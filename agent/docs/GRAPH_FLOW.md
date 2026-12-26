@@ -52,7 +52,9 @@ The `guardrail` node judges the new user text (at most 2000 characters) and the 
 
 Both agents give every model answer to [OutputGuard](../app/guardrail/output.py) in the same step that calls
 the model. The judge reads the last user message with everything the user would see in this turn: the text, the
-`set_field` values and the quick replies. Answers that only start a search are not judged.
+`set_field` values and the quick replies. Answers that only start a search are not judged. The personal data are hidden
+from the judge too: it reads a word in square brackets, such as `[iban]`, because with the placeholder `{{IBAN}}` it took a
+normal answer for one that reveals how the assistant works.
 
 `OUTPUT_GUARD` chooses what happens:
 

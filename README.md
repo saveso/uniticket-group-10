@@ -54,11 +54,8 @@ richiesta la invia sempre l'utente.
 ## Privacy
 
 Il modello della chat e Jev possono essere servizi esterni. L'agente sostituisce i dati personali con dei segnaposto, come
-`{{EMAIL}}`, prima di mandare loro i messaggi, i documenti e il modulo, e rimette quelli veri nei campi e nella risposta.
-
-> [!IMPORTANT]
-> C'è un'eccezione: con `OUTPUT_GUARD` su `block` (il default) o `log`, Jev giudica le risposte dell'assistente con i dati veri
-> che contengono. Se Jev è un servizio esterno, metti `OUTPUT_GUARD=off` nel `.env`. Nell'estensione è già spento.
+`{{EMAIL}}`, prima di mandare loro i messaggi, i documenti e il modulo, e rimette quelli veri nei campi e nella risposta. Anche
+Jev, quando giudica le risposte dell'assistente (`OUTPUT_GUARD`), al posto dei dati legge parole come `[email]`.
 
 - **Nascosti, dell'utente:** nome e cognome, email, matricola, codice fiscale, data di nascita e cellulare, e i campi delicati
   che scrive a mano nel modulo.

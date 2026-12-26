@@ -17,7 +17,7 @@ services:
       EXTENSION_ENABLED: "1"
       # dove gira snowflake-arctic-embed2, per la ricerca; vuoto = l'Ollama del PC
       EMBED_BASE_URL: ${EMBED_BASE_URL:-}
-      # acceso manderebbe a Jev le risposte con i dati veri dell'utente
+      # acceso aggiunge una chiamata a Jev, a pagamento, per ogni risposta
       OUTPUT_GUARD: ${OUTPUT_GUARD:-off}
     ports:
       - "127.0.0.1:18020:8001"

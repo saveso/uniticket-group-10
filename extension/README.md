@@ -29,7 +29,7 @@ un messaggio costa circa 0,1-0,2 centesimi.
   ```
 
   Le altre impostazioni sono nel [README principale](../README.md#configurazione). `OUTPUT_GUARD` qui è spento: acceso
-  manderebbe a Jev le risposte con i tuoi dati veri.
+  aggiunge una chiamata a Jev, a pagamento, per ogni risposta, che arriva tutta insieme e più tardi.
 
 ### Avvio
 
