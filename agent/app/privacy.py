@@ -260,7 +260,17 @@ class PersonalData:
             return {**args, "value": self.hide_value(str(args.get("field_id")), args["value"])}
         if call["name"] == "remember" and isinstance(args.get("value"), str):
             return {**args, "value": self.hide_names(args["value"])}
+        if call["name"] == "suggest_follow_up_suggestions":
+            return self._hide_all(args)
         return args
+
+    def _hide_all(self, value: Any) -> Any:
+        """Come `show` al contrario: ogni testo dentro liste e dizionari, come nei pulsanti di risposta."""
+        if isinstance(value, list):
+            return [self._hide_all(item) for item in value]
+        if isinstance(value, dict):
+            return {key: self._hide_all(item) for key, item in value.items()}
+        return self.hide_names(value, public=True) if isinstance(value, str) else value
 
     def _hide_result(self, text: str, public: bool) -> str:
         """Il risultato di un tool. Quello di set_field dice il campo: il suo valore si nasconde come nel modulo, anche

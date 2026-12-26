@@ -8,12 +8,15 @@ Con OUTPUT_GUARD si sceglie cosa fare:
 - `block`, il default: la risposta esce tutta insieme, solo se passa;
 - `log`: scriviamo il verdetto nel log e la risposta esce come sempre, senza aspettare Jev;
 - `off`: la risposta esce come sempre e Jev non viene chiamato.
+
+Jev può essere un servizio esterno: dei dati personali legge solo che cosa sono, come [iban] (privacy.py).
 """
 
 import logging
 import re
 from asyncio import to_thread
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 from uuid import uuid4
 
 from langchain.agents.middleware import AgentMiddleware
@@ -22,6 +25,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 
 from ..client.context import UserContext
+from ..privacy import PLACEHOLDER, PersonalData, written_by_agent
 from .node import UNAVAILABLE, new_user_text
 from .rules import GuardModel, Verdict, guard_mode, judge  # noqa: F401 (guard_mode si importa anche da qui)
 
@@ -67,13 +71,19 @@ def shown(answer: AIMessage, own: set[str] = frozenset()) -> str:
     for call in answer.tool_calls:
         if call["name"] == "set_field":
             value = str(call["args"].get("value", ""))
-            if not words(value) <= own:
+            # un segnaposto è un dato personale nascosto: non c'è niente da giudicare
+            if not words(PLACEHOLDER.sub(" ", value)) <= own:
                 parts.append(value)
         elif call["name"] == "suggest_follow_up_suggestions":
             suggestions = call["args"].get("suggestions", "")
             # se il modello sbaglia gli argomenti e non è una lista, giudichiamo quello che ha scritto
             parts += [button(item) for item in suggestions] if isinstance(suggestions, list) else [str(suggestions)]
     return "\n".join(part for part in parts if part.strip())
+
+def readable(text: str) -> str:
+    """I segnaposto come parole: {{campo:telefono}} diventa [telefono]. Con le graffe Jev credeva che la risposta svelasse
+    come funziona l'assistente, e fermava anche un riepilogo dei campi compilati."""
+    return PLACEHOLDER.sub(lambda match: f"[{match[1].removeprefix('campo:').replace('_', ' ').lower()}]", text)
 
 def indented(text: str) -> str:
     """Rientriamo le righe dopo la prima, così nessuno può scriverne una con "Assistente:" che sembri la nostra."""
@@ -109,12 +119,17 @@ class OutputGuard:
         """Il modello da dare agli agenti: se dobbiamo bloccare, quello che scrive non deve uscire da solo."""
         return llm.model_copy(update={"metadata": {**(llm.metadata or {}), **HOLD}}) if self.block else llm
     
-    async def check(self, messages: list[AnyMessage], answer: AIMessage, user: UserContext) -> AIMessage:
-        """La risposta da tenere: quella del modello, oppure una fissa senza chiamate ai tool se non passa."""
+    async def check(self, messages: list[AnyMessage], answer: AIMessage, user: UserContext,
+                    fields: dict[str, Any] | None = None) -> AIMessage:
+        """La risposta da tenere: quella del modello, oppure una fissa senza chiamate ai tool se non passa.
+
+        `fields` sono i valori del modulo aperto: anche quelli scritti a mano nella pagina si nascondono a Jev.
+        """
         if not self.judging:
             return answer
         own = own_data(user)
-        text = exchange(messages, answer, own) if shown(answer, own) else ""
+        *before, hidden = PersonalData(user, fields, written_by_agent(messages)).hide_messages([*messages, answer])
+        text = readable(exchange(before, hidden, own)) if shown(hidden, own) else ""
         if not self.block:
             if text:
                 LOG_POOL.submit(judge, self.model, text, BLOCK_ANSWER_FROM, "Guardrail output (solo log)")
@@ -144,5 +159,6 @@ class CheckAnswer(AgentMiddleware):
     async def awrap_model_call(self, request, handler):
         response = await handler(request)
         user = request.runtime.context.user
-        response.result[-1] = await self.guard.check(request.messages, response.result[-1], user)
+        response.result[-1] = await self.guard.check(request.messages, response.result[-1], user,
+                                                     request.state.get("form_fields"))
         return response

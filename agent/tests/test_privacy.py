@@ -176,6 +176,39 @@ def test_jev_reads_the_question_about_sent_requests_without_who_the_user_is(monk
     assert read == ["sono {{NOME}} {{COGNOME}}, CF {{CODICE_FISCALE}}"]
 
 
+BUTTONS = {"name": "suggest_follow_up_suggestions", "id": "b", "args": {"suggestions": [
+    {"title": "Usa marta99@casa.it", "prompt": "Scrivete a marta99@casa.it, sono Marta"}]}}
+
+
+def test_the_history_hides_the_personal_data_in_the_reply_buttons():
+    [hidden] = PersonalData(ADA).hide_messages([AIMessage("", tool_calls=[BUTTONS])])
+    assert hidden.tool_calls[0]["args"] == {"suggestions": [
+        {"title": "Usa {{EMAIL_PERSONALE}}", "prompt": "Scrivete a {{EMAIL_PERSONALE}}, sono {{NOME}}"}]}
+
+
+@pytest.mark.parametrize("block", [True, False])
+def test_jev_judges_the_answer_without_the_personal_data_and_the_user_reads_them(monkeypatch, block):
+    from app.guardrail import output
+    read, iban, phone = [], "IT60X0542811101000000123456", "3331112223"
+    monkeypatch.setattr(output, "LOG_POOL", SimpleNamespace(submit=lambda run, *args: run(*args)))
+    monkeypatch.setattr(output, "adispatch_custom_event", AsyncMock())
+    judge = SimpleNamespace(scores=lambda text: read.append(text) or {"danni": 0.0})
+    answer = AIMessage(f"Marta, il tuo IBAN è {iban}, la matricola 231045, il telefono {phone}.", tool_calls=[
+        {"name": "set_field", "args": {"field_id": "sottoscritto", "value": "Greco Marta"}, "id": "1"},
+        {"name": "set_field", "args": {"field_id": "motivo", "value": f"Rimborso su {iban}"}, "id": "2"}, BUTTONS])
+    messages = [HumanMessage(f"sono Marta Greco, IBAN {iban}")]
+
+    kept = asyncio.run(output.OutputGuard(judge, block=block).check(messages, answer, ADA, {"telefono": phone}))
+
+    # senza graffe: con {{IBAN}} Jev fermava anche risposte normali
+    assert read == ["sono [nome] [cognome], IBAN [iban]\n"
+                    "Assistente: [nome], il tuo IBAN è [iban], la matricola [matricola], il telefono [telefono].\n"
+                    "  Rimborso su [iban]\n"
+                    '  Pulsante "Usa [email personale]": Scrivete a [email personale], sono [nome]']
+    # l'utente e il modulo hanno i valori veri
+    assert kept.text == answer.text and [c["args"] for c in kept.tool_calls] == [c["args"] for c in answer.tool_calls]
+
+
 # --- il giro intero, con un modello finto che scrive segnaposto -----------------------------------------------
 
 SCHEMA = FormSchema.model_validate({"category_id": 7, "module_id": 1, "name": "Badge", "structure_name": "DiCTC", "fields": [
@@ -237,6 +270,23 @@ def test_the_form_gets_the_real_values_and_the_model_never_sees_them(monkeypatch
         for private in (*PRIVATE, "GRECO", "MARTA", "3331112223", "marta-greco"):
             assert private not in text, private
         assert "{{campo:telefono}}" in text
+
+
+@pytest.mark.parametrize("category_id", [None, 7])
+def test_both_agents_give_the_judge_the_hidden_answer(monkeypatch, category_id):
+    from app.guardrail.output import OutputGuard
+    read = []
+    monkeypatch.setattr("app.guardrail.output.adispatch_custom_event", AsyncMock())
+    guard = OutputGuard(SimpleNamespace(scores=lambda text: read.append(text) or {"danni": 0.0}))
+    monkeypatch.setattr(graph_module.OutputGuard, "from_mode", lambda *_args: guard)
+    # il telefono l'ha scritto l'utente nella pagina
+    said, shown = (" e il telefono {{campo:telefono}}", " e il telefono 3331112223") if category_id else ("", "")
+    state = run(monkeypatch, Model(AIMessage("La tua email è {{EMAIL}}" + said)), [HumanMessage("la mia email?")],
+                category_id=category_id, fields={"telefono": "3331112223"} if category_id else None)
+
+    judged = " e il telefono [telefono]" if category_id else ""
+    assert read == ["la mia email?\nAssistente: La tua email è [email]" + judged]
+    assert state["messages"][-1].text == "La tua email è marta.greco@studenti.unical.it" + shown
 
 
 def test_after_filling_a_form_the_search_does_not_reread_the_personal_data(monkeypatch):
