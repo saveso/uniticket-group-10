@@ -11,9 +11,22 @@ Questo repository è un fork di
 il repository del team, e va avanti per conto suo: le modifiche vanno direttamente su `main`, senza pull request, e
 le regole di lavoro del team (revisioni, Jira, formato delle pull request) qui non valgono.
 
-<p align="center">
-  <img src="_images/flusso.png" alt="Come passa una richiesta tra widget, uniTicket e agente" width="800">
-</p>
+```mermaid
+flowchart LR
+    subgraph progetto["Progetto completo: localhost:8000"]
+        W1["Widget della chat"] --> D["uniTicket con le nostre<br/>estensioni Django"]
+        D <--> Q[("Qdrant:<br/>ricerca delle tipologie")]
+    end
+    subgraph estensione["Estensione per Chrome: ticket.unical.it"]
+        W2["Lo stesso widget"] --> E["Estensione: legge e<br/>compila la pagina"]
+    end
+    D -->|"messaggio, modulo,<br/>dati dell'utente"| A["Agente<br/>(FastAPI e LangGraph)"]
+    E -->|"messaggio, modulo e dati<br/>letti dalla pagina"| A
+    A -->|"dati personali<br/>nascosti"| M["Modelli: chat<br/>(OpenRouter o Ollama) e Jev"]
+```
+
+Le risposte fanno la strada inversa: l'agente rimette i dati veri, e il widget mostra il testo e riempie i campi. La
+richiesta la invia sempre l'utente.
 
 ## Cosa fa
 
@@ -31,8 +44,32 @@ le regole di lavoro del team (revisioni, Jira, formato delle pull request) qui n
   carriera precedente, matricola, codice fiscale, data e luogo di nascita, struttura e qualifica, per compilare più in
   fretta i moduli dopo. È spenta finché l'utente non dice di sì; dalle impostazioni
   della chat (⚙) si vedono i dati ricordati, si cancellano uno per uno o tutti, e la si spegne.
+- **Dice a che punto sono le richieste già inviate**: lo stato, le risposte dell'ufficio e, se sono chiuse, il motivo. Le
+  legge soltanto: per rispondere all'ufficio o chiuderne una si va nella pagina della richiesta.
+- **Riprende la conversazione** dopo aver ricaricato la pagina. Una conversazione non usata da 30 giorni si cancella.
 - **Cerca sui siti dell'ateneo**, se è configurato Tavily.
 - **Controlla i messaggi** in entrata e in uscita con un guardrail (Jev).
+- **Nasconde i dati personali ai modelli** (vedi [Privacy](#privacy)).
+
+## Privacy
+
+Il modello della chat e Jev possono essere servizi esterni. L'agente sostituisce i dati personali con dei segnaposto, come
+`{{EMAIL}}`, prima di mandare loro i messaggi, i documenti e il modulo, e rimette quelli veri nei campi e nella risposta.
+
+> [!IMPORTANT]
+> C'è un'eccezione: con `OUTPUT_GUARD` su `block` (il default) o `log`, Jev giudica le risposte dell'assistente con i dati veri
+> che contengono. Se Jev è un servizio esterno, metti `OUTPUT_GUARD=off` nel `.env`. Nell'estensione è già spento.
+
+- **Nascosti, dell'utente:** nome e cognome, email, matricola, codice fiscale, data di nascita e cellulare, e i campi delicati
+  che scrive a mano nel modulo.
+- **Nascosti, di chiunque:** IBAN, codici fiscali, email, telefoni, numeri di documento, e le matricole precedute dalla parola
+  "matricola". Si riconoscono dalla forma, in chat e nei documenti: uno scritto in modo insolito può sfuggire.
+- **In chiaro:** il resto di quello che l'utente scrive o allega, come salute, ISEE, indirizzi e nomi di altre persone, e in
+  chat il proprio nome o cognome scritto da solo. Quando si compila un modulo anche il luogo di nascita e il sesso.
+
+Le conversazioni salvate contengono i dati veri e restano sul computer dove gira l'agente. Il codice è in
+[`agent/app/privacy.py`](agent/app/privacy.py) e [`agent/app/recognize.py`](agent/app/recognize.py); i dati che usa
+l'estensione sono nella [sua guida](extension/README.md#dati).
 
 ## Struttura
 
@@ -128,6 +165,10 @@ provider che non tengono i dati: così le risposte restano confrontabili. OpenRo
 
 ### Ollama dell'università
 
+> [!NOTE]
+> Dal 18 dicembre 2026 il server rifiuta la nostra chiave: l'accesso potrebbe non funzionare più. In quel caso usa OpenRouter o
+> l'Ollama del computer.
+
 Di default l'agente usa l'Ollama del computer (`host.docker.internal:11434`). Per usare quello dell'università,
 con Docker acceso, lancia una volta:
 
@@ -160,6 +201,8 @@ tuo computer.
 | `JEV_TIMEOUT` | `60` | Secondi di attesa per la scelta di Jev. |
 | `GUARD_TIMEOUT` | `10` | Secondi di attesa per il guardrail. |
 | `INPUT_GUARD`, `OUTPUT_GUARD` | `block` | `block` ferma i messaggi che il guardrail non fa passare, `log` scrive solo il verdetto, `off` non chiama Jev: ogni giudizio è una chiamata, a pagamento su TypeSafe. |
+| `CONVERSATION_DAYS` | `30` | Dopo quanti giorni senza uso si cancella una conversazione. |
+| `EMBED_BASE_URL` | l'Ollama del computer | Solo per l'estensione: dove gira `snowflake-arctic-embed2`, per la ricerca. |
 | `TAVILY_API_KEY` | vuota | La ricerca sui siti dell'ateneo. Senza chiave, o se la ricerca non risponde, l'assistente lo dice e non risponde a memoria. |
 
 ## Test
