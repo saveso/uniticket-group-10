@@ -3,6 +3,7 @@ import { CATALOG_LIFE, readCatalog, type Category, type SavedCatalog } from "./c
 import { fileOf, toBase64, type SavedFile } from "./file";
 import { accountUrl, markForm, newTicketUrl, readOpenForm, readUser, type PageUser } from "./page";
 import { createBackend, ownerOf, type SavedThread } from "./server";
+import { readTickets } from "./tickets";
 import { mountAssistantWidget } from "./widget";
 
 const THREAD = "thread";
@@ -12,7 +13,8 @@ const FILE = "file";
 const OPEN = "assistente-uniticket-aperto";
 
 const parse = (html: string) => new DOMParser().parseFromString(html, "text/html");
-const get: typeof fetch = (input) => fetch(input, { credentials: "same-origin" });
+const get: typeof fetch = (input, init) =>
+  fetch(input, { ...init, credentials: "same-origin" });
 
 async function load<T>(key: string): Promise<T | null> {
   return ((await chrome.storage.local.get(key))[key] as T | undefined) ?? null;
@@ -55,6 +57,7 @@ function start(account: string) {
     form: () => readOpenForm(),
     catalog: () => catalog().catch(() => null),
     user,
+    tickets: (question) => readTickets(new URL("..", account).href, question, get, parse),
     loadThread: () => load<SavedThread>(THREAD),
     saveThread: (thread) => chrome.storage.local.set({ [THREAD]: thread }),
   });

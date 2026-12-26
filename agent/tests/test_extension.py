@@ -12,8 +12,9 @@ from fastapi.testclient import TestClient
 
 from app import main
 from app.client.api import FormSchema, UniTicketAPI
-from app.client import page_document
+from app.client import page_document, page_questions
 from app.client.page import PageClient
+from app.client.page_questions import PageQuestions
 from app.client.page_search import PageSearch
 from helpers import ids, make_category
 
@@ -102,9 +103,64 @@ def test_without_a_catalogue_the_search_says_that_it_does_not_work():
     assert asyncio.run(PageClient(None, []).search_ticket_categories("wifi")) == []
 
 
-def test_sent_requests_are_not_read_and_trying_again_is_useless():
-    result = asyncio.run(PageClient().get_user_tickets())
-    assert "Dashboard" in result["error"] and asyncio.run(PageClient().get_user_ticket("x")) == result
+def ask_the_page(reply):
+    """Una risposta dell'agente che a metà chiede due cose alla pagina; `reply` fa la parte del browser."""
+    questions = PageQuestions()
+    client = PageClient(questions=questions)
+
+    async def answer():
+        yield "inizio"
+        yield json.dumps([await client.get_user_tickets(open_only=True), await client.get_user_ticket("x1")])
+
+    async def run():
+        parts, asked = [], []
+        async for part in questions.stream(answer()):
+            if not part.startswith("data: "):
+                parts.append(part)
+                continue
+            event = json.loads(part.removeprefix("data: "))
+            assert (event["type"], event["name"]) == ("CUSTOM", "page_question")
+            question_id = event["value"].pop("id")
+            asked.append(event["value"])
+            reply(question_id, event["value"])
+        return parts, asked
+
+    return asyncio.run(run())
+
+
+def test_sent_requests_are_asked_to_the_page_in_the_middle_of_the_answer():
+    parts, asked = ask_the_page(lambda question_id, question: page_questions.receive(question_id, {"letto": question}))
+    assert asked == [{"open_only": True}, {"code": "x1"}]
+    assert parts[0] == "inizio" and json.loads(parts[1]) == [{"letto": question} for question in asked]
+    assert page_questions._waiting == {}
+
+
+def test_a_page_that_does_not_reply_does_not_block_the_answer(monkeypatch):
+    monkeypatch.setattr(page_questions, "SECONDS", 0.01)
+    parts, _ = ask_the_page(lambda question_id, question: None)
+    assert ["Dashboard" in result["error"] for result in json.loads(parts[1])] == [True, True]
+    assert page_questions._waiting == {}
+
+
+def test_an_answer_that_fails_still_fails():
+    async def broken():
+        yield "inizio"
+        raise RuntimeError("guasto")
+
+    async def run():
+        return [part async for part in PageQuestions().stream(broken())]
+
+    with pytest.raises(RuntimeError, match="guasto"):
+        asyncio.run(run())
+
+
+def test_an_answer_nobody_waits_for_is_refused(monkeypatch):
+    monkeypatch.setenv("EXTENSION_ENABLED", "1")
+    assert TestClient(main.app).post("/extension/answer/" + "a" * 32, json={}).status_code == 404
+
+
+def test_without_the_page_the_requests_are_not_available():
+    assert "Dashboard" in asyncio.run(PageClient().get_user_tickets())["error"]
 
 
 def test_the_entry_is_closed_unless_it_is_turned_on(monkeypatch):
@@ -113,6 +169,7 @@ def test_the_entry_is_closed_unless_it_is_turned_on(monkeypatch):
     assert client.post("/extension/conversation", json=BODY).status_code == 404
     assert client.get("/extension/conversation/t1/messages").status_code == 404
     assert client.post("/extension/document", json=FILE).status_code == 404
+    assert client.post("/extension/answer/x", json={}).status_code == 404
 
 
 FILE = {"name": "a.pdf", "content": base64.b64encode(b"%PDF-1").decode()}

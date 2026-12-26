@@ -7,7 +7,7 @@ export type AgentReply =
   | { type: "end" }
   | { type: "error" };
 
-const PATHS = /^\/extension\/(document|conversation(\/[0-9a-f-]{36}\/messages)?)$/;
-/** La pagina può chiedere solo conversazioni e documenti: nient'altro di quello che c'è all'indirizzo dell'agente. */
+const PATHS = /^\/extension\/(document|answer\/[0-9a-f]{32}|conversation(\/[0-9a-f-]{36}\/messages)?)$/;
+/** La pagina può chiedere solo conversazioni, documenti e risposte: nient'altro di quello che c'è all'indirizzo dell'agente. */
 export const allowed = (path: unknown): path is string =>
   typeof path === "string" && PATHS.test(path);

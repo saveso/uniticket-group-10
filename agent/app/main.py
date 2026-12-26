@@ -20,6 +20,7 @@ from .conversations import DAY, ConversationStore, open_store, retention_days, s
 from .client.context import ConversationContext
 from .client.page import PageClient
 from .client.page_document import document_answer
+from .client.page_questions import PageQuestions, receive
 from .client.page_search import PageSearch
 from .ag_ui.mapper import map_conversation_context
 
@@ -158,14 +159,25 @@ def require_extension() -> None:
 async def run_agent_for_extension(input_data: RunAgentInput, request: Request):
     """Come /conversation, ma modulo e catalogo li manda l'estensione del browser e il cookie di uniTicket non serve."""
     request_data = await request.json()
+    questions = PageQuestions()
     form, catalog = request_data.get("form_schema"), request_data.get("catalog")
     try:
         page = PageClient(FormSchema.model_validate(form) if form is not None else None,
-                          catalog_adapter.validate_python(catalog) if catalog is not None else None, page_search)
+                          catalog_adapter.validate_python(catalog) if catalog is not None else None, page_search, questions)
     except ValueError as error:
         logger.warning("Il modulo o il catalogo mandato dall'estensione non è valido: %s", error)
         raise HTTPException(status_code=422, detail="Invalid page data") from error
-    return await answer(input_data, request, request_data, lambda: page)
+    response = await answer(input_data, request, request_data, lambda: page)
+    response.body_iterator = questions.stream(response.body_iterator)
+    return response
+
+
+@app.post("/extension/answer/{question_id}", dependencies=[Depends(require_extension)])
+async def answer_from_page(question_id: str, answer: dict[str, Any]):
+    """Quello che l'agente ha chiesto alla pagina, letto dall'estensione con la sessione dell'utente."""
+    if not receive(question_id, answer):
+        raise HTTPException(status_code=404)
+    return {"ok": True}
 
 
 class DocumentFile(BaseModel):

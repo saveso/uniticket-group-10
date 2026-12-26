@@ -10,13 +10,12 @@ from typing import Any
 from ..forms.values import field_value, is_empty
 from .api import (FieldValidationError, FormField, FormSchema, FormValidationResult, Structure, TicketCategory,
                   UniTicketAPI)
+from .page_questions import UNAVAILABLE, PageQuestions
 from .page_search import PageSearch
 
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 # Quello che l'utente aggiunge nella pagina, o che non vede: qui non si controlla.
 NOT_CHECKED = ("file", "array", "hidden")
-NO_USER_TICKETS = {"error": "Da qui l'assistente non può leggere le richieste già inviate, e riprovare non serve: di' "
-                            "all'utente che le trova nella Dashboard di uniTicket, con lo stato e le risposte."}
 
 
 def _number(value: Any) -> float | None:
@@ -53,8 +52,9 @@ class PageClient(UniTicketAPI):
     """Risponde con il modulo aperto nella pagina. Quello che la pagina non dice è un ValueError, che i tool spiegano."""
 
     def __init__(self, form: FormSchema | None = None, catalog: list[TicketCategory] | None = None,
-                 search: PageSearch | None = None):
+                 search: PageSearch | None = None, questions: PageQuestions | None = None):
         self._form, self._catalog, self._search = form, catalog, search or PageSearch()
+        self._questions = questions
 
     async def __aenter__(self):
         return self
@@ -100,7 +100,7 @@ class PageClient(UniTicketAPI):
 
     # shortcut: le richieste già inviate stanno nelle pagine dell'utente; se servono, le leggerà l'estensione
     async def get_user_tickets(self, open_only: bool = False) -> dict[str, Any]:
-        return NO_USER_TICKETS
+        return await self._questions.ask(open_only=open_only) if self._questions else UNAVAILABLE
 
     async def get_user_ticket(self, code: str) -> dict[str, Any]:
-        return NO_USER_TICKETS
+        return await self._questions.ask(code=code) if self._questions else UNAVAILABLE

@@ -2,6 +2,8 @@ import type { AgentFetch } from "./agent";
 import type { Category } from "./catalog";
 import { MAX_FILE, toBase64 } from "./file";
 import type { OpenForm, PageUser } from "./page";
+import { takeQuestions } from "./questions";
+import type { TicketQuestion } from "./tickets";
 
 /** L'ultima conversazione, e di chi è: sullo stesso browser può entrare un'altra persona. */
 export interface SavedThread {
@@ -16,6 +18,8 @@ export interface Backend {
   /** Le richieste che l'utente può aprire; null se non si riescono a leggere. */
   catalog: () => Promise<Category[] | null>;
   user: () => Promise<PageUser>;
+  /** Le richieste già inviate: si leggono solo quando l'agente le chiede. */
+  tickets: (question: TicketQuestion) => Promise<object>;
   loadThread: () => Promise<SavedThread | null>;
   saveThread: (thread: SavedThread) => Promise<void>;
   now?: () => number;
@@ -29,6 +33,9 @@ export const THREAD_LIFE = 12 * 60 * 60 * 1000;
 const MESSAGES = /^\/api\/assistant\/thread\/([0-9a-f-]{36})\/messages\/$/;
 // spenta e già chiesta: l'agente non propone di ricordare i dati, che qui non si possono ancora salvare
 const NO_MEMORY = { enabled: false, asked: true, values: {} };
+
+const NO_TICKETS =
+  "Le richieste dell'utente non si riescono a leggere ora: può vederle nella Dashboard di uniTicket.";
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
@@ -53,6 +60,7 @@ export function createBackend({
   form,
   catalog,
   user,
+  tickets,
   loadThread,
   saveThread,
   now = Date.now,
@@ -89,7 +97,7 @@ export function createBackend({
         catalog: await catalog(),
         form_schema: form(),
       };
-      return agent(
+      const response = await agent(
         {
           path: "/extension/conversation",
           method: "POST",
@@ -97,6 +105,13 @@ export function createBackend({
         },
         init?.signal,
       );
+      if (!response.ok || !response.body) return response;
+      const answered = takeQuestions(async ({ id, ...question }) => {
+        const answer = await tickets(question).catch(() => ({ error: NO_TICKETS, status: 503 }));
+        const path = `/extension/answer/${id}`;
+        await agent({ path, method: "POST", body: JSON.stringify(answer) }).catch(() => {});
+      });
+      return new Response(response.body.pipeThrough(answered), response);
     }
     if (path === "/api/assistant/document/")
       return readDocument(agent, (init?.body as FormData).get("file") as File);

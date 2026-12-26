@@ -12,6 +12,7 @@ function setUp({
   user = MARIO,
   form = { category_id: 7, fields: [] },
   catalog = [{ id: 7 }],
+  tickets = async () => ({}),
   answer = () => new Response("data: {}\n\n", { headers: { "Content-Type": "text/event-stream" } }),
 } = {}) {
   const state = { saved, sent: [], now: 1_000_000 };
@@ -23,6 +24,7 @@ function setUp({
     form: () => form,
     catalog: async () => catalog,
     user: async () => user,
+    tickets,
     loadThread: async () => state.saved,
     saveThread: async (thread) => {
       state.saved = thread;
@@ -85,12 +87,14 @@ test("saved messages are asked to the agent, everything else is not there yet", 
 
 test("the service worker forwards only conversations and documents", () => {
   assert.ok(allowed("/extension/document"));
+  assert.ok(allowed(`/extension/answer/${"a".repeat(32)}`));
   assert.ok(allowed("/extension/conversation"));
   assert.ok(allowed("/extension/conversation/0b0e1f6e-1111-4222-8333-944455556666/messages"));
   for (const path of [
     "/conversation",
     "/extension/conversation/../health",
     "/extension/document/altro",
+    "/extension/answer/",
     "https://altrove.it/",
     "",
     null,
@@ -144,4 +148,28 @@ test("the file of a document comes back only to its owner and its conversation",
   assert.equal(fileOf(saved, "mario", "altra"), null);
   assert.equal(fileOf(saved, "mario", undefined), null);
   assert.equal(fileOf(null, "mario", "t"), null);
+});
+
+test("a question of the agent gets its answer from the page, also when the page cannot read", async () => {
+  const id = "a".repeat(32);
+  const event = `data: ${JSON.stringify({ type: "CUSTOM", name: "page_question", value: { id, code: "x1" } })}\n\n`;
+  const send = (request) =>
+    request("/api/assistant", { method: "POST", body: JSON.stringify({ threadId: "t" }) });
+
+  const asked = [];
+  const tickets = async (question) => asked.push(question) && { status: "chiuso" };
+  const works = setUp({ tickets, answer: () => new Response(`${event}data: fine\n\n`) });
+  assert.equal(await (await send(works.request)).text(), "data: fine\n\n");
+  await new Promise((done) => setTimeout(done));
+  assert.deepEqual(asked, [{ code: "x1" }]);
+  assert.deepEqual(works.state.sent[1], {
+    path: `/extension/answer/${id}`,
+    method: "POST",
+    body: '{"status":"chiuso"}',
+  });
+
+  const broken = setUp({ tickets: () => Promise.reject(new Error("x")), answer: () => new Response(event) });
+  await (await send(broken.request)).text();
+  await new Promise((done) => setTimeout(done));
+  assert.match(JSON.parse(broken.state.sent[1].body).error, /Dashboard/);
 });
