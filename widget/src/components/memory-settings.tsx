@@ -5,9 +5,9 @@ import { useMemoryApi, type MemoryState } from "../django/memory";
 
 /**
  * Le impostazioni della chat: la memoria dell'assistente. L'interruttore per accenderla o spegnerla (spegnerla
- * cancella tutto), i dati ricordati con il pulsante per dimenticarne uno, e "Dimentica tutto".
+ * cancella tutto), i dati ricordati con il pulsante per dimenticarne uno, e "Dimentica tutto". `note` è una frase in più.
  */
-export function MemorySettings({ onClose }: { onClose: () => void }) {
+export function MemorySettings({ note, onClose }: { note?: string; onClose: () => void }) {
   const t = useI18n();
   const api = useMemoryApi();
   const [state, setState] = useState<MemoryState | null>(null);
@@ -54,6 +54,7 @@ export function MemorySettings({ onClose }: { onClose: () => void }) {
           "Cellulare, email personale, indirizzo, corso di studio e gli altri dati che i moduli chiedono spesso: li uso per compilare i moduli e ti dico quando lo faccio. Se spegni la memoria, dimentico tutto.",
         )}
       </p>
+      {note && <p className="assistant-settings-hint">{note}</p>}
       {state?.enabled && (
         <>
           <h4>{t("Cosa ricordo di te")}</h4>

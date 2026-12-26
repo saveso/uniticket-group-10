@@ -39,8 +39,8 @@ export interface AssistantOptions {
   onOpenChange?: (open: boolean) => void;
   /** Tiene da parte il file dell'ultimo documento mandato, per chi rimonta il widget a ogni pagina. */
   sentFile?: { load: () => Promise<File | null>; save: (file: File) => Promise<void> };
-  /** Falso se chi risponde al widget non ricorda i dati: il pulsante delle impostazioni non si mostra. */
-  memory?: boolean;
+  /** Una frase in più nelle impostazioni della memoria, per chi salva i dati in un altro posto. */
+  memoryNote?: string;
 }
 
 type AssistantProps = AssistantOptions & {
@@ -64,7 +64,7 @@ function AssistantSession({
   open,
   onOpenChange,
   sentFile,
-  memory,
+  memoryNote,
   children,
 }: AssistantProps) {
   const t = useI18n();
@@ -118,7 +118,7 @@ function AssistantSession({
         open={open}
         onOpenChange={onOpenChange}
         sentFile={sentFile}
-        memory={memory}
+        memoryNote={memoryNote}
       >
         {children}
       </ActiveAssistantSession>
@@ -133,7 +133,7 @@ function ActiveAssistantSession({
   open,
   onOpenChange,
   sentFile,
-  memory: memoryShown = true,
+  memoryNote,
   children,
 }: {
   url: string;
@@ -142,7 +142,7 @@ function ActiveAssistantSession({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   sentFile?: AssistantOptions["sentFile"];
-  memory?: boolean;
+  memoryNote?: string;
   children?: ReactNode;
 }) {
   const [threadId, setThreadId] = useState(initialThreadId);
@@ -258,7 +258,7 @@ function ActiveAssistantSession({
       <DocumentContext.Provider value={documentState}>
         <MemoryContext.Provider value={memory}>
           {children}
-          <Widget initiallyOpen={open} onOpenChange={onOpenChange} memory={memoryShown} />
+          <Widget initiallyOpen={open} onOpenChange={onOpenChange} memoryNote={memoryNote} />
         </MemoryContext.Provider>
       </DocumentContext.Provider>
     </AssistantRuntimeProvider>

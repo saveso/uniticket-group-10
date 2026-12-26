@@ -15,7 +15,7 @@ function setUp({
   tickets = async () => ({}),
   answer = () => new Response("data: {}\n\n", { headers: { "Content-Type": "text/event-stream" } }),
 } = {}) {
-  const state = { saved, sent: [], now: 1_000_000 };
+  const state = { saved, sent: [], now: 1_000_000, memories: null };
   const request = createBackend({
     agent: async (message) => {
       state.sent.push(message);
@@ -28,6 +28,12 @@ function setUp({
     loadThread: async () => state.saved,
     saveThread: async (thread) => {
       state.saved = thread;
+    },
+    memories: {
+      load: async () => state.memories,
+      save: async (memories) => {
+        state.memories = memories;
+      },
     },
     now: () => state.now,
   });
@@ -54,8 +60,8 @@ test("a message reaches the agent with the open form and the user", async () => 
   assert.deepEqual(sent.form_schema, { category_id: 7, fields: [] });
   assert.deepEqual(sent.catalog, [{ id: 7 }]);
   assert.equal(sent.user.first_name, "Mario");
-  // la memoria qui non c'è: l'agente non deve proporla
-  assert.deepEqual(sent.user.memory, { enabled: false, asked: true, values: {} });
+  // spenta e mai chiesta: l'agente può proporla
+  assert.deepEqual(sent.user.memory, { enabled: false, asked: false, values: {} });
   assert.deepEqual(sent.messages, [{ content: "ciao" }]);
 });
 
@@ -81,7 +87,7 @@ test("saved messages are asked to the agent, everything else is not there yet", 
   const id = "0b0e1f6e-1111-4222-8333-944455556666";
   await request(`/api/assistant/thread/${id}/messages/`);
   assert.equal(state.sent[0].path, `/extension/conversation/${id}/messages`);
-  assert.equal((await request("/api/assistant/memory/")).status, 501);
+  assert.equal((await request("/api/assistant/altro/")).status, 501);
   assert.equal(state.sent.length, 1);
 });
 

@@ -42,6 +42,7 @@ all'ufficio.
 | `src/catalog.ts` | legge le richieste che l'utente può aprire dalle pagine *Nuova richiesta*, e le descrizioni dalle API |
 | `src/server.ts` | risponde al widget al posto del nostro Django e aggiunge a ogni messaggio modulo, catalogo e utente |
 | `src/file.ts` | tiene da parte il file mandato in chat, perché uniTicket ricarica la pagina quando si apre un modulo |
+| `src/memory.ts` | i dati che l'utente chiede di ricordare, con le regole di `uniticket/extensions/assistant/memory.py` |
 | `src/tickets.ts` | legge le richieste già inviate dalle pagine dell'utente, senza cambiare niente |
 | `src/questions.ts` | toglie dalla risposta dell'agente le domande alla pagina, a cui risponde `src/server.ts` |
 | `src/agent.ts`, `src/background.ts` | portano i messaggi all'agente attraverso il service worker |
@@ -76,6 +77,9 @@ le richieste aperte a tutti, che uniTicket non mette negli elenchi.
   dell'utente (`agent/app/privacy.py`). Il file non ci va mai: si legge nell'agente e si butta.
 - Se l'utente chiede delle sue richieste, all'agente e al modello ne vanno oggetto, descrizione, stato e messaggi. Dalla pagina
   non si prendono nome, email e codice fiscale, né i nomi di chi ci lavora.
+- I dati da ricordare si salvano solo nel browser, separati per persona, e solo dopo un sì; spegnere la memoria li cancella, e
+  dopo un anno senza uso si cancellano da soli. All'agente vanno con ogni messaggio; al modello indirizzo, corso e gli altri
+  dati che non dicono chi è l'utente vanno in chiaro, matricola, codice fiscale, data di nascita, cellulare ed email no.
 - Il file dell'ultimo documento mandato resta nella memoria di Chrome finché il browser è aperto, per poterlo allegare al
   modulo: vale solo per quella persona e quella conversazione.
 - Nel browser restano il numero dell'ultima conversazione, per riprenderla entro 12 ore, e il catalogo. Sono legati a nome
@@ -85,7 +89,8 @@ le richieste aperte a tutti, che uniTicket non mette negli elenchi.
 
 - Una risposta dell'ufficio non ancora letta non si apre: l'assistente dice che c'è e dà il link.
 - Le richieste inviate si leggono dall'HTML in italiano: se uniTicket lo cambia, `src/tickets.ts` va aggiornato.
-- La memoria dei dati non c'è ancora: il suo pulsante è nascosto.
+- La memoria sta nel browser: su un altro computer non c'è, e chi usa lo stesso profilo di Chrome può leggerla dal disco.
+- Dal profilo si leggono solo nome ed email: matricola, codice fiscale e dati di nascita l'assistente li chiede, o li ricorda.
 - Un file oltre i 7 MB circa si legge, ma dopo un cambio di pagina non si può più allegare da soli: lo sceglie l'utente.
 - Il controllo finale è fatto con i vincoli scritti nella pagina; uniTicket ricontrolla tutto all'invio.
 - L'ingresso dell'agente non ha un accesso: prima di metterlo su un server ne serve uno.

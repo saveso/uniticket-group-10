@@ -1,6 +1,7 @@
 import type { AgentFetch } from "./agent";
 import type { Category } from "./catalog";
 import { MAX_FILE, toBase64 } from "./file";
+import { createMemory, type MemoryStorage } from "./memory";
 import type { OpenForm, PageUser } from "./page";
 import { takeQuestions } from "./questions";
 import type { TicketQuestion } from "./tickets";
@@ -22,6 +23,7 @@ export interface Backend {
   tickets: (question: TicketQuestion) => Promise<object>;
   loadThread: () => Promise<SavedThread | null>;
   saveThread: (thread: SavedThread) => Promise<void>;
+  memories: MemoryStorage;
   now?: () => number;
 }
 
@@ -31,8 +33,7 @@ export const ownerOf = ({ first_name, last_name, email }: PageUser) =>
 
 export const THREAD_LIFE = 12 * 60 * 60 * 1000;
 const MESSAGES = /^\/api\/assistant\/thread\/([0-9a-f-]{36})\/messages\/$/;
-// spenta e già chiesta: l'agente non propone di ricordare i dati, che qui non si possono ancora salvare
-const NO_MEMORY = { enabled: false, asked: true, values: {} };
+const MEMORY = "/api/assistant/memory/";
 
 const NO_TICKETS =
   "Le richieste dell'utente non si riescono a leggere ora: può vederle nella Dashboard di uniTicket.";
@@ -63,10 +64,12 @@ export function createBackend({
   tickets,
   loadThread,
   saveThread,
+  memories,
   now = Date.now,
 }: Backend): typeof fetch {
   const owner = async () => ownerOf(await user());
   const use = async (id: string) => saveThread({ id, owner: await owner(), usedAt: now() });
+  const memory = createMemory(memories, owner, now);
 
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href);
@@ -92,7 +95,7 @@ export function createBackend({
       const body = JSON.parse(String(init?.body ?? "{}"));
       await use(body.threadId);
       const extra = {
-        user: { ...(await user()), memory: NO_MEMORY },
+        user: { ...(await user()), memory: await memory.context() },
         // shortcut: il catalogo (50 KB) parte con ogni messaggio; con un agente lontano, mandarlo solo se non lo ha già
         catalog: await catalog(),
         form_schema: form(),
@@ -115,6 +118,11 @@ export function createBackend({
     }
     if (path === "/api/assistant/document/")
       return readDocument(agent, (init?.body as FormData).get("file") as File);
-    return json({ detail: "Nell'estensione questa funzione non c'è ancora." }, 501);
+    if (path.startsWith(MEMORY)) {
+      const body = String(init?.body ?? "");
+      const answer = await memory.answer(path.slice(MEMORY.length), init?.method ?? "GET", body);
+      return json(answer.body, answer.status);
+    }
+    return json({ detail: "Nell'estensione questa funzione non c'è." }, 501);
   };
 }

@@ -1,6 +1,7 @@
 import { agentFetch } from "./agent";
 import { CATALOG_LIFE, readCatalog, type Category, type SavedCatalog } from "./catalog";
 import { fileOf, toBase64, type SavedFile } from "./file";
+import type { Memories } from "./memory";
 import { accountUrl, markForm, newTicketUrl, readOpenForm, readUser, type PageUser } from "./page";
 import { createBackend, ownerOf, type SavedThread } from "./server";
 import { readTickets } from "./tickets";
@@ -9,6 +10,11 @@ import { mountAssistantWidget } from "./widget";
 const THREAD = "thread";
 const CATALOG = "catalog";
 const FILE = "file";
+const MEMORIES = "memories";
+const MEMORY_NOTE = {
+  it: "I dati si salvano solo in questo browser: su un altro computer non li trovi, e su uno condiviso è meglio non accendere la memoria.",
+  en: "Your data are saved only in this browser: you will not find them on another computer, and on a shared one it is better to keep memory off.",
+};
 /** In questa scheda la chat era aperta: uniTicket ricarica la pagina a ogni passaggio, e la chiuderebbe. */
 const OPEN = "assistente-uniticket-aperto";
 
@@ -60,6 +66,10 @@ function start(account: string) {
     tickets: (question) => readTickets(new URL("..", account).href, question, get, parse),
     loadThread: () => load<SavedThread>(THREAD),
     saveThread: (thread) => chrome.storage.local.set({ [THREAD]: thread }),
+    memories: {
+      load: () => load<Memories>(MEMORIES),
+      save: (memories) => chrome.storage.local.set({ [MEMORIES]: memories }),
+    },
   });
 
   const sentFile = {
@@ -93,12 +103,12 @@ function start(account: string) {
   root.id = "assistant-widget";
   root.className = "assistant-widget";
   document.body.append(root);
+  const language = document.documentElement.lang || "it";
   mountAssistantWidget(root, {
     request,
-    language: document.documentElement.lang || "it",
+    language,
     sentFile,
-    // qui non c'è ancora chi ricorda i dati (server.ts risponde 501)
-    memory: false,
+    memoryNote: language.startsWith("en") ? MEMORY_NOTE.en : MEMORY_NOTE.it,
     open: sessionStorage.getItem(OPEN) === "1",
     onOpenChange: (open) => {
       sessionStorage.setItem(OPEN, open ? "1" : "0");

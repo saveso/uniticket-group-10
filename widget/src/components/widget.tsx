@@ -10,11 +10,11 @@ import { MemorySettings } from "./memory-settings";
 export function Widget({
   initiallyOpen = false,
   onOpenChange,
-  memory = true,
+  memoryNote,
 }: {
   initiallyOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
-  memory?: boolean;
+  memoryNote?: string;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const [settings, setSettings] = useState(false);
@@ -63,18 +63,16 @@ export function Widget({
         <header className="assistant-header">
           <h2 id={titleId}>{t("Assistente UniTicket")}</h2>
           <div className="assistant-header-actions">
-            {memory && (
-              <button
-                type="button"
-                className="assistant-header-button"
-                aria-label={t("Impostazioni")}
-                title={t("Impostazioni")}
-                aria-pressed={settings}
-                onClick={() => setSettings((shown) => !shown)}
-              >
-                <Settings aria-hidden="true" />
-              </button>
-            )}
+            <button
+              type="button"
+              className="assistant-header-button"
+              aria-label={t("Impostazioni")}
+              title={t("Impostazioni")}
+              aria-pressed={settings}
+              onClick={() => setSettings((shown) => !shown)}
+            >
+              <Settings aria-hidden="true" />
+            </button>
             <ThreadListPrimitive.New
               className="assistant-header-button"
               aria-label={t("Nuova chat")}
@@ -96,7 +94,11 @@ export function Widget({
             </button>
           </div>
         </header>
-        {settings ? <MemorySettings onClose={() => setSettings(false)} /> : <ChatThread />}
+        {settings ? (
+          <MemorySettings note={memoryNote} onClose={() => setSettings(false)} />
+        ) : (
+          <ChatThread />
+        )}
       </section>
       <button
         ref={launcher}
