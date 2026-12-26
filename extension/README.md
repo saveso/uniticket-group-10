@@ -76,7 +76,8 @@ le richieste aperte a tutti, che uniTicket non mette negli elenchi.
 - All'agente vanno i messaggi, i documenti allegati, il modulo aperto con i valori scritti, e dalla pagina *Account* nome,
   cognome, email, matricola e codice fiscale, da cui si ricavano nascita e sesso: gli stessi dati che manda il nostro Django.
 - Ai fornitori dei modelli vanno i messaggi, il testo dei documenti e il modulo, con dei segnaposto al posto dei dati
-  dell'utente (`agent/app/privacy.py`). Il file non ci va mai: si legge nell'agente e si butta.
+  dell'utente (`agent/app/privacy.py`) e di IBAN, codici fiscali, email, telefoni, numeri di documento e matricole di chiunque
+  (`agent/app/recognize.py`). Salute, indirizzi e nomi di altre persone, se l'utente li scrive, vanno in chiaro. Il file non ci va mai: si legge nell'agente e si butta.
 - Se l'utente chiede delle sue richieste, all'agente e al modello ne vanno oggetto, descrizione, stato e messaggi. Dalla pagina
   non si prendono nome, email e codice fiscale, né i nomi di chi ci lavora.
 - I dati da ricordare si salvano solo nel browser, separati per persona, e solo dopo un sì; spegnere la memoria li cancella, e
