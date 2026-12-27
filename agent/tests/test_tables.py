@@ -1,9 +1,11 @@
-"""La prima riga di una tabella obbligatoria si compila come i campi normali; le altre righe le aggiunge l'utente."""
+"""Le celle di una tabella si compilano come i campi normali, anche nelle righe che nella pagina non ci sono ancora."""
 
 import asyncio
+from types import SimpleNamespace
 
 import httpx
 import pytest
+from langgraph.types import Command
 
 from app.client.api import FormSchema
 from app.client.client import UniTicketClient
@@ -11,8 +13,9 @@ from app.client.context import MemoryContext, UserContext
 from app.client.page import PageClient
 from app.forms.memory import to_remember
 from app.forms.progress import email_note, form_progress
-from app.forms.tables import table_note, with_first_rows, with_row_counts
+from app.forms.tables import MAX_ROWS, table_note, with_first_rows, with_row_counts, with_rows
 from app.privacy import sensitive
+from app.tools.form_filler import set_field
 
 TABLE = "il_rilascio_del_seguente_certificato"
 CELL = f"{TABLE}-0-certificato_di_"
@@ -48,13 +51,58 @@ def test_the_first_row_of_a_required_table_has_the_names_of_the_page():
     assert ids(schema["fields"]) == ["matricola", CELL, "documento"]
     cell = schema["fields"][1]
     assert cell["label"] == "il rilascio del seguente certificato: Certificato di"
-    assert (cell["type"], cell["first_row_of"]) == ("choice", TABLE)
+    assert (cell["type"], cell["table"]) == ("choice", TABLE)
 
 
-def test_an_optional_table_has_no_row_on_the_page_and_stays_as_it_is():
-    table = {**CERTIFICATE, "required": False}
+def test_an_optional_table_is_never_asked_but_says_the_names_of_its_cells():
+    schema = opened({**CERTIFICATE, "required": False})
+
+    assert ids(schema["fields"]) == [TABLE]
+    assert ids(schema["fields"][0]["fields"]) == [CELL]
+    assert form_progress(schema, {}).complete
+
+
+def test_a_table_of_attachments_stays_with_the_user():
+    table = field("allegati", "Allegati", "array", False, fields=[field("allegato", "Allegato", "file")])
 
     assert opened(table)["fields"] == [table]
+    assert table_note(opened(table)) == ""
+
+
+ROW = [field("nome", "Nome"), field("cfu", "CFU")]
+
+
+@pytest.mark.parametrize("required", [True, False])
+def test_a_row_that_was_started_has_to_be_finished(required):
+    schema = opened(field("esami", "Esami", "array", required, fields=ROW))
+    values = {"esami-0-nome": "Algebra", "esami-0-cfu": "6", "esami-1-nome": "Fisica", "esami-2-nome": ""}
+
+    missing = form_progress(with_rows(schema, values), values).to_ask
+    assert [(item["id"], item["label"]) for item in missing] == [("esami-1-cfu", "Esami: CFU (riga 2)")]
+
+
+@pytest.mark.parametrize("field_id, written", [
+    ("esami-0-nome", True), ("esami-1-nome", True), (f"esami-{MAX_ROWS - 1}-nome", True), (f"esami-{MAX_ROWS}-nome", False),
+    ("esami-1-inventata", False), ("esami-nome", False), ("nome", False),
+])
+@pytest.mark.parametrize("required", [True, False])
+def test_the_model_can_write_in_a_row_that_is_not_there_yet(field_id, written, required):
+    schema = opened(field("esami", "Esami", "array", required, fields=ROW))
+    runtime = SimpleNamespace(context=SimpleNamespace(category_id=7), state={"form_schema": schema, "form_fields": {}},
+                              tool_call_id="1")
+    result = asyncio.run(set_field.coroutine(field_id, "Algebra", runtime))
+
+    assert isinstance(result, Command) is written
+    if written:
+        assert result.update["form_fields"] == {field_id: "Algebra"}
+
+
+def test_an_option_is_checked_in_every_row():
+    runtime = SimpleNamespace(context=SimpleNamespace(category_id=7), tool_call_id="1",
+                              state={"form_schema": opened(CERTIFICATE), "form_fields": {CELL: "LAUREA"}})
+    result = asyncio.run(set_field.coroutine(f"{TABLE}-1-certificato_di_", "INVENTATA", runtime))
+
+    assert [item["value"] for item in result["allowed_values"]] == ["", "LAUREA"]
 
 
 def test_the_whole_row_is_asked_only_when_the_page_does_not_say_which_columns_are_required():
@@ -73,9 +121,10 @@ def test_the_table_is_missing_until_its_row_is_written():
     assert not form_progress(schema, {}).on_the_page
 
 
-def test_only_a_form_with_a_required_table_says_how_to_fill_it():
+def test_only_a_form_with_a_table_says_how_to_fill_it():
     assert "Aggiungi inserimento" in table_note(opened(CERTIFICATE))
-    assert table_note(opened({**CERTIFICATE, "required": False}, field("nome", "Nome"))) == ""
+    assert "Aggiungi inserimento" in table_note(opened({**CERTIFICATE, "required": False}))
+    assert table_note(opened(field("nome", "Nome"))) == ""
 
 
 def test_uniticket_is_told_how_many_rows_there_are():
@@ -83,7 +132,8 @@ def test_uniticket_is_told_how_many_rows_there_are():
     counts = lambda values: with_row_counts(schema, values)[f"{TABLE}-TOTAL_FORMS"]
 
     assert counts({CELL: "LAUREA"}) == 1
-    assert counts({CELL: "LAUREA", f"{TABLE}-1-certificato_di_": "LAUREA"}) == 2  # la seconda l'ha aggiunta l'utente
+    assert counts({CELL: "LAUREA", f"{TABLE}-1-certificato_di_": "LAUREA"}) == 2
+    assert counts({CELL: "LAUREA", f"{TABLE}-1-certificato_di_": ""}) == 1
     assert with_row_counts(opened(field("nome", "Nome")), {"nome": "Ada"}) == {"nome": "Ada"}
 
 
@@ -116,4 +166,5 @@ def test_the_page_checks_the_row_like_the_other_fields():
 
     assert asyncio.run(page.validate_form(7, {CELL: "LAUREA"})).valid
     assert asyncio.run(page.validate_form(7, {})).missing_fields == [CELL]
-    assert [error.field for error in asyncio.run(page.validate_form(7, {CELL: "INVENTATA"})).errors] == [CELL]
+    for cell in (CELL, f"{TABLE}-1-certificato_di_"):
+        assert [error.field for error in asyncio.run(page.validate_form(7, {CELL: "LAUREA", cell: "INVENTATA"})).errors] == [cell]

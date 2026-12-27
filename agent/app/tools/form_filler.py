@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from ..client.api import FormSchema
 from ..client.context import ConversationContext
 from ..forms.memory import MEMORY_KEYS, done_in_turn, whole_address
+from ..forms.tables import MAX_ROWS, beyond_last_row, form_with_rows
 from ..forms.values import as_text, asks_fiscal_code, field_value, fiscal_code, is_empty, valid_fiscal_code
 from ..privacy import PLACEHOLDER
 from .shared import SHARED_TOOLS, hand_off
@@ -84,6 +85,12 @@ async def set_field(
             "error": f"Errore di comunicazione con UniTicket: {exc}",
         }
 
+    if normalized_field_id not in {f.id for f in schema.fields}:
+        # può essere la cella di una riga che nello schema non c'è
+        schema = form_with_rows(schema, {normalized_field_id: "…"})
+        if any(f.id == normalized_field_id and beyond_last_row(f) for f in schema.fields):
+            return {"ok": False, "field_id": normalized_field_id,
+                    "error": f"In una tabella puoi scrivere al massimo {MAX_ROWS} righe: le altre le aggiunge l'utente."}
     editable_fields = {f.id: f for f in schema.fields if not f.disabled}
     if normalized_field_id not in editable_fields:
         return {

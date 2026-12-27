@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ToolCallMessagePartComponent } from "@assistant-ui/react";
 import { z } from "zod";
+import { openRow } from "../../django/table-rows";
 import { isRestored } from "../../django/thread";
 import { isFormOpen } from "../../django/use-ticket-form";
 import { OTHER_FORM, ToolFallback } from "./tool-fallback";
@@ -77,14 +78,18 @@ export function applyFieldValue(
     return false;
   }
 
-  const controls = Array.from(
-    container.querySelectorAll<FormControl>("input, textarea, select"),
-  ).filter((el) => !el.disabled);
-
-  let targets = controls.filter((el) => el.name === normalizedId);
-  if (targets.length === 0) {
-    targets = controls.filter((el) => el.id === normalizedId || el.id === `id_${normalizedId}`);
-  }
+  const find = () => {
+    const controls = Array.from(
+      container.querySelectorAll<FormControl>("input, textarea, select"),
+    ).filter((el) => !el.disabled);
+    const named = controls.filter((el) => el.name === normalizedId);
+    return named.length
+      ? named
+      : controls.filter((el) => el.id === normalizedId || el.id === `id_${normalizedId}`);
+  };
+  let targets = find();
+  // la cella di una riga che non c'è ancora
+  if (targets.length === 0 && openRow(normalizedId, container)) targets = find();
   if (targets.length === 0) return false;
 
   const radios = targets.filter(

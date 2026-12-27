@@ -82,8 +82,8 @@ def field_value(field: FormField, value: Any) -> tuple[Any, dict | None]:
     None svuota sempre il campo. Una scelta deve essere tra le opzioni; una scelta multipla vuole una lista
     (un valore singolo diventa una lista di un elemento); una casella vuole true o false; date e ore devono
     essere in uno dei formati che il modulo accetta, e una data passa in aaaa-mm-gg se il modulo accetta anche
-    quello; un numero va scritto con le cifre e il punto per i decimali; un allegato o una tabella li aggiunge solo
-    l'utente, nella pagina.
+    quello; un numero va scritto con le cifre e il punto per i decimali; un allegato lo aggiunge solo l'utente, nella
+    pagina; di una tabella si scrivono le celle.
     """
     if value is None:
         return None, None
@@ -131,7 +131,8 @@ def field_value(field: FormField, value: Any) -> tuple[Any, dict | None]:
         }
     if field.type == "array":
         return value, {
-            "error": f"Il campo '{field.id}' è una tabella: l'assistente non può compilarla, lo fa l'utente nella pagina."
+            "error": f"Il campo '{field.id}' è una tabella: si scrive nelle sue celle, con gli id che hanno nello schema. "
+                     "Una tabella di soli allegati la compila l'utente nella pagina."
         }
     return value, None
 

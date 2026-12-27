@@ -7,7 +7,7 @@ moduli che l'utente può aprire.
 import re
 from typing import Any
 
-from ..forms.tables import with_first_rows
+from ..forms.tables import form_with_rows, with_first_rows
 from ..forms.values import field_value, is_empty
 from .api import (FieldValidationError, FormField, FormSchema, FormValidationResult, Structure, TicketCategory,
                   UniTicketAPI)
@@ -70,7 +70,7 @@ class PageClient(UniTicketAPI):
         return self._form
 
     async def validate_form(self, category_id: int, data: dict[str, Any]) -> FormValidationResult:
-        schema = await self.get_form_schema(category_id)
+        schema = form_with_rows(await self.get_form_schema(category_id), data)
         missing, errors = [], []
         for field in schema.fields:
             if field.disabled or field.type in NOT_CHECKED:

@@ -7,8 +7,8 @@ from typing import Any
 
 from .values import is_empty
 
-# Campi che l'assistente non può scrivere: un allegato lo carica l'utente, e una tabella facoltativa nella pagina non ha
-# righe finché l'utente non ne aggiunge una. Di quelle obbligatorie si compila la prima riga (forms/tables.py).
+# Campi che l'assistente non può scrivere: gli allegati, da soli o in una tabella. Le altre tabelle si compilano cella per
+# cella (forms/tables.py).
 ON_THE_PAGE = ("file", "array")
 # Con più opzioni di così non si elencano: l'utente risponde a parole sue e il modello trova l'opzione.
 MAX_LISTED_OPTIONS = 8
@@ -125,7 +125,7 @@ def email_note(schema: dict[str, Any], values: dict[str, Any], email: str) -> st
     if not UNICAL_ADDRESS.fullmatch(email.strip()):
         return ""
     fields = [item for item in schema.get("fields") or []
-              if item.get("type") in ("email", "text") and not item.get("first_row_of")  # in una tabella può essere di altri
+              if item.get("type") in ("email", "text") and not item.get("table")  # in una tabella può essere di altri
               and INSTITUTIONAL_EMAIL.match(" ".join(str(item.get("label") or "").split()))
               and is_empty(values.get(item["id"]))]
     if not fields:

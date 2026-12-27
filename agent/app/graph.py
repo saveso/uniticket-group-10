@@ -22,6 +22,7 @@ from .guardrail.jev import jev_guard, jev_output_guard
 from .guardrail.node import after_guardrail, fingerprint, make_guardrail_node
 from .guardrail.output import OutputGuard, guard_mode
 from .forms.progress import document_note
+from .forms.tables import with_rows
 from .forms.values import canonical_values
 from .llm import llm
 from .privacy import PersonalData, written_by_agent
@@ -138,7 +139,7 @@ async def synchronization_node(state: GraphState, runtime: Runtime[ConversationC
         "category_id": category_id,
         "form_schema": schema,
         # le opzioni che la pagina rimanda con un a capo diverso tornano come le scrive lo schema
-        "form_fields": canonical_values(schema, values) if "fields" in schema else values,
+        "form_fields": canonical_values(with_rows(schema, values), values) if "fields" in schema else values,
         **({"document_routed": fingerprint(document)} if new_document else {}),
     }
 

@@ -14,7 +14,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemM
 from ..client.context import ConversationContext
 from ..forms.memory import memory_note, memory_now, remembered_in_turn
 from ..forms.progress import document_note, email_note, form_progress, status_text
-from ..forms.tables import table_note, with_row_counts
+from ..forms.tables import table_note, with_row_counts, with_rows
 from ..privacy import PersonalData, written_by_agent
 from ..guardrail.node import HideStopped
 from ..guardrail.output import CheckAnswer, OutputGuard
@@ -210,6 +210,7 @@ class ShowProgress(AgentMiddleware):
         if "fields" not in schema:  # lo schema non si è potuto leggere: non sappiamo cosa manca
             return await handler(request)
         values = request.state.get("form_fields") or {}
+        schema = with_rows(schema, values)
         progress = form_progress(schema, values)
         problems = await self.problems(request.runtime.context, schema, values) if progress.complete else None
         document = (request.state.get("document") or {}).get("name")

@@ -6,6 +6,7 @@ import { HttpAgent } from "@ag-ui/client";
 import { createI18n, I18nContext, useI18n } from "./i18n";
 import { createDjangoFetch } from "./django/fetch";
 import { MemoryContext, memoryApi } from "./django/memory";
+import { withCurrentRows } from "./django/table-rows";
 import { createThread, startThread, threadHistory } from "./django/thread";
 import {
   DocumentContext,
@@ -209,15 +210,19 @@ function ActiveAssistantSession({
         url,
         // useAgUiRuntime sends its own state, not agent.state, and refills it from the server's
         // STATE_SNAPSHOT: the form state is written into the request here, as it leaves.
-        fetch: (input, init) =>
-          sendToAgent(request, input, init, formStateRef.current, attachedRef.current, (sent) => {
+        fetch: (input, init) => {
+          const { category_id, form_fields } = formStateRef.current;
+          const page = document.getElementById("assistant-page-content");
+          const form = { category_id, form_fields: withCurrentRows(form_fields, page) };
+          return sendToAgent(request, input, init, form, attachedRef.current, (sent) => {
             sentFileRef.current = sent.file;
             sentFile?.save(sent.file).catch(() => {});
             // intanto l'utente può averne allegato un altro: quello resta
             if (attachedRef.current !== sent) return;
             attachedRef.current = null;
             setAttached(null);
-          }),
+          });
+        },
         threadId,
       }),
     [url, request, threadId, sentFile],
