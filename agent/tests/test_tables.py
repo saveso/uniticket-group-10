@@ -1,10 +1,12 @@
 """Le celle di una tabella si compilano come i campi normali, anche nelle righe che nella pagina non ci sono ancora."""
 
 import asyncio
+import json
 from types import SimpleNamespace
 
 import httpx
 import pytest
+from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
 from app.client.api import FormSchema
@@ -13,8 +15,8 @@ from app.client.context import MemoryContext, UserContext
 from app.client.page import PageClient
 from app.forms.memory import to_remember
 from app.forms.progress import email_note, form_progress
-from app.forms.tables import MAX_ROWS, table_note, with_first_rows, with_row_counts, with_rows
-from app.privacy import sensitive
+from app.forms.tables import MAX_ROWS, removed_rows_note, table_note, with_first_rows, with_row_counts, with_rows
+from app.privacy import sensitive, written_by_agent
 from app.tools.form_filler import set_field
 
 TABLE = "il_rilascio_del_seguente_certificato"
@@ -168,3 +170,24 @@ def test_the_page_checks_the_row_like_the_other_fields():
     assert asyncio.run(page.validate_form(7, {})).missing_fields == [CELL]
     for cell in (CELL, f"{TABLE}-1-certificato_di_"):
         assert [error.field for error in asyncio.run(page.validate_form(7, {CELL: "LAUREA", cell: "INVENTATA"})).errors] == [cell]
+
+
+WRITTEN = {"matricola": "231", CELL: "LAUREA", f"{TABLE}-1-certificato_di_": "LAUREA"}
+
+
+@pytest.mark.parametrize("values, told", [
+    (WRITTEN, False),
+    ({"matricola": "231", CELL: "LAUREA"}, True),  # tolta la seconda riga
+    ({"matricola": "231"}, True),  # tolta la prima: uniTicket svuota quella che resta
+    ({CELL: "LAUREA", f"{TABLE}-1-certificato_di_": "LAUREA"}, False),  # manca un campo che non è in una tabella
+    ({}, False),  # la pagina è stata ricaricata
+])
+def test_a_row_removed_by_the_user_is_not_written_again(values, told):
+    assert bool(removed_rows_note(opened(field("matricola", "Matricola"), CERTIFICATE), values, WRITTEN)) is told
+
+
+def test_rows_written_in_another_form_were_not_removed_from_this_one():
+    message = ToolMessage(json.dumps({"ok": True, "category_id": 7, "field_id": CELL, "value": "LAUREA"}), tool_call_id="1")
+
+    assert written_by_agent([message], 7) == written_by_agent([message]) == {CELL: "LAUREA"}
+    assert written_by_agent([message], 8) == {}

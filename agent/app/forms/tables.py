@@ -94,6 +94,25 @@ def table_note(schema: dict[str, Any]) -> str:
             "«Rimuovi inserimento» under the row.")
 
 
+def removed_rows_note(schema: dict[str, Any], values: dict[str, Any], written: dict[str, Any]) -> str:
+    """Dice al modello che una riga scritta da lui l'ha tolta l'utente: la ritrovava nella conversazione e la rimetteva.
+
+    `written` sono i valori che l'agente ha scritto in questo modulo. Se nella pagina non ne resta nessuno, la pagina è
+    stata ricaricata: non ha tolto niente nessuno.
+    """
+    written = {field_id: value for field_id, value in written.items() if not is_empty(value)}
+    gone = {field_id for field_id in written if is_empty(values.get(field_id))}
+    if gone == set(written):
+        return ""
+    tables = [table for table in _first_rows(schema) if any(_row(field_id, table) is not None for field_id in gone)]
+    if not tables:
+        return ""
+    return (f"The user removed rows that you had written in these tables: {', '.join(tables)}. It was their choice, and uniTicket "
+            "also empties the rows below the one they removed. Do not write those entries again on your own, even if they are "
+            "in the conversation: only if the user asks for them now. If data of these tables are missing, say that the row is "
+            "empty and ask the user what they want in it.")
+
+
 def with_row_counts(schema: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
     """I valori con il numero di righe di ogni tabella aperta: senza, per uniTicket la tabella è vuota."""
     counts = {}

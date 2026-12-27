@@ -52,13 +52,14 @@ def only_placeholders(text: Any) -> bool:
     return isinstance(text, str) and bool(PLACEHOLDER.search(text)) and not re.search(r"\w", PLACEHOLDER.sub("", text))
 
 
-def written_by_agent(messages: list[AnyMessage]) -> dict[str, Any]:
+def written_by_agent(messages: list[AnyMessage], category_id: int | None = None) -> dict[str, Any]:
     """I valori che set_field ha scritto in questa conversazione: vengono dalla chat o da un documento, e il modello li ha
-    già letti lì. Nascosti, credeva di averli scritti male e li riscriveva più volte."""
+    già letti lì. Nascosti, credeva di averli scritti male e li riscriveva più volte. Con `category_id`, solo quelli
+    scritti in quel modulo."""
     written = {}
     for message in messages:
         if isinstance(message, ToolMessage) and isinstance(result := _json(message.text), dict) and result.get("ok") is True:
-            if "field_id" in result and "value" in result:
+            if "field_id" in result and "value" in result and category_id in (None, result.get("category_id")):
                 written[str(result["field_id"])] = result["value"]
     return written
 
