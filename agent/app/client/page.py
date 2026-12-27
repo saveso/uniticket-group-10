@@ -98,7 +98,7 @@ class PageClient(UniTicketAPI):
             and (not structure_ids or category.structure_id in structure_ids)
         ])
 
-    # shortcut: le richieste già inviate stanno nelle pagine dell'utente; se servono, le leggerà l'estensione
+    # le richieste già inviate stanno nelle pagine dell'utente: le legge l'estensione, quando l'agente le chiede
     async def get_user_tickets(self, open_only: bool = False) -> dict[str, Any]:
         return await self._questions.ask(open_only=open_only) if self._questions else UNAVAILABLE
 
