@@ -60,6 +60,26 @@ def test_with_memory_on_a_value_is_remembered_cleaned_up():
     assert result == {"ok": True, "key": "indirizzo", "value": "Via Popilia 12, Cosenza"}
 
 
+@pytest.mark.parametrize("said, kept", [
+    # dal modello vero: la via è un segnaposto, e una volta ha ricopiato solo quello che leggeva
+    ("Cosenza, 87036, numero 14", "Contrada Vigne Vecchie, Cosenza, 87036, numero 14"),
+    ("Contrada Vigne Vecchie", "Contrada Vigne Vecchie, Cosenza, 87036, numero 14"),
+    ("contrada Vigne Vecchie n. 14, 87036 Cosenza", "Contrada Vigne Vecchie, Cosenza, 87036, numero 14"),
+    # un altro indirizzo, o uno che dice di più, resta quello dell'utente
+    ("numero 14, Contrada Vigne Vecchie, 87036 Cosenza", "numero 14, Contrada Vigne Vecchie, 87036 Cosenza"),  # c'è tutto
+    ("Via Roma 5, Cosenza", "Via Roma 5, Cosenza"), ("Contrada Vigne Vecchie 14, Rende", "Contrada Vigne Vecchie 14, Rende"),
+])
+def test_the_address_of_the_form_is_remembered_with_all_its_parts(said, kept):
+    labels = {"residente_in": "Residente in", "provincia": "Provincia di residenza", "cap": "CAP", "via": "Via e numero civico"}
+    fields = {"residente_in": "Contrada Vigne Vecchie", "provincia": "Cosenza", "cap": "87036", "via": "numero 14"}
+    where = runtime(ON)
+    where.state |= {"form_schema": {"fields": [{"id": item, "label": label} for item, label in labels.items()]}, "form_fields": fields}
+    assert run(remember, where, key="indirizzo", value=said)["value"] == kept
+    # gli altri campi non sono ancora scritti: vale quello che c'è
+    where.state["form_fields"] = {"residente_in": "Contrada Vigne Vecchie"}
+    assert run(remember, where, key="indirizzo", value=said)["value"] == said
+
+
 def test_after_a_yes_in_this_turn_the_data_can_be_remembered_at_once():
     turned_on = ToolMessage(json.dumps({"ok": True, "enabled": True}), tool_call_id="c0", name="set_memory")
     messages = [HumanMessage("Sì, ricordali"), AIMessage("", tool_calls=[{"name": "set_memory", "args": {}, "id": "c0"}]),

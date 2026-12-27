@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 from ..client.api import FormSchema
 from ..client.context import ConversationContext
-from ..forms.memory import MEMORY_KEYS
+from ..forms.memory import MEMORY_KEYS, done_in_turn, whole_address
 from ..forms.values import as_text, asks_fiscal_code, field_value, fiscal_code, is_empty, valid_fiscal_code
 from ..privacy import PLACEHOLDER
 from .shared import SHARED_TOOLS, hand_off
@@ -223,17 +223,8 @@ def last_user_text(messages) -> str:
 
 def turned_on_in_turn(messages) -> bool:
     """Se in questo turno, dopo l'ultimo messaggio dell'utente, set_memory ha acceso la memoria."""
-    for message in reversed(list(messages or [])):
-        if isinstance(message, HumanMessage):
-            return False
-        if isinstance(message, ToolMessage) and message.name == "set_memory":
-            try:
-                result = json.loads(message.text)
-            except ValueError:
-                continue
-            if result.get("ok") is True:
-                return result.get("enabled") is True
-    return False
+    switched = done_in_turn(messages, "set_memory")
+    return bool(switched) and switched[-1].get("enabled") is True
 
 
 def turning_on_now(messages) -> bool:
@@ -292,6 +283,9 @@ async def remember(key: Literal[MEMORY_KEYS], value: str, runtime: ToolRuntime[C
     value = " ".join(str(value).split())[:MAX_REMEMBERED]
     if not value or PLACEHOLDER.search(value):
         return {"ok": False, "key": key, "error": "Il valore è vuoto o non esiste."}
+    if key == "indirizzo":
+        state = runtime.state or {}
+        value = whole_address(state.get("form_schema"), state.get("form_fields"), value)[:MAX_REMEMBERED]
     if key == "codice_fiscale":
         if not valid_fiscal_code(value):
             # Django lo rifiuterebbe: lo sappiamo subito, e il modello non dice di averlo ricordato

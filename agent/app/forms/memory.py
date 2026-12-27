@@ -13,7 +13,7 @@ from typing import Any
 
 from langchain_core.messages import AnyMessage, HumanMessage, ToolMessage
 
-from ..client.context import UserContext
+from ..client.context import MemoryContext, UserContext
 from .values import fiscal_code, valid_fiscal_code
 
 # I dati che si possono ricordare: le stesse chiavi di Django (assistant/memory.py).
@@ -40,6 +40,8 @@ FIELD_KEYS = (
     ("indirizzo", re.compile(r"indirizzo di residenza|residente in|residenza|^indirizzo$")),
     ("qualifica", re.compile(r"qualifica|ruolo")),
 )
+# "Dipartimento di Fisica" può essere l'uno o l'altro, secondo il modulo: in un turno si ricorda una volta sola.
+TWINS = {"dipartimento": "struttura_di_afferenza", "struttura_di_afferenza": "dipartimento"}
 # I pezzi dell'indirizzo che nei moduli hanno un campo loro, subito dopo quello dell'indirizzo.
 ADDRESS_PART = re.compile(r"cap|citt[aà]|(comune|provincia)( di residenza)?|via e numero civico|numero civico")
 
@@ -85,23 +87,29 @@ def from_profile(key: str, value: Any, user: UserContext) -> bool:
 
 
 def to_remember(schema: dict, values: dict[str, Any], user: UserContext,
-                remembered_now: set[str] = frozenset()) -> list[tuple[str, str, str]]:
+                remembered_now: dict[str, list[str]] | None = None) -> list[tuple[str, str, str]]:
     """I valori del modulo da ricordare: (chiave, valore, etichetta del campo), uno per chiave.
 
     Solo quelli che corrispondono a un dato della memoria, che la memoria non ha già (uguale o dentro il valore
-    ricordato), che il profilo non dà, e che non sono stati ricordati in questo turno. Un codice fiscale solo se è
-    valido.
+    ricordato), che il profilo non dà, e che non sono stati ricordati in questo turno (`remembered_now`). Un codice
+    fiscale solo se è valido.
     """
     memory = user.memory.values if user.memory else {}
+    remembered_now = remembered_now or {}
     found: dict[str, tuple[str, str, str]] = {}
     for field in schema.get("fields") or []:
         value = values.get(field.get("id"))
         text = " ".join(str(value or "").split())
         key = memory_key(field, text)
-        if key is None or key in found or key in remembered_now or isinstance(value, (bool, list, dict)):
+        if key is None or key in found or not text or isinstance(value, (bool, list, dict)) or from_profile(key, text, user):
             continue
+        # la via ricordata da sola, quando CAP e città non erano ancora scritti: si completa, una volta sola per turno
+        bare = (key == "indirizzo" and plain(memory.get(key, "")) == plain(text) and len(remembered_now.get(key, [])) < 2
+                and rest_of_address(schema, values, text))
         # "Rende" nel campo "Residente in" è un pezzo dell'indirizzo ricordato, non un indirizzo nuovo
-        if not text or plain(text) in plain(memory.get(key, "")) or from_profile(key, text, user):
+        if not bare and (key in remembered_now or plain(text) in plain(memory.get(key, ""))):
+            continue
+        if plain(text) in map(plain, remembered_now.get(TWINS.get(key), [])):
             continue
         if key == "codice_fiscale":
             if not valid_fiscal_code(text):
@@ -131,23 +139,61 @@ def rest_of_address(schema: dict, values: dict[str, Any], address: str) -> list[
     return parts
 
 
-def remembered_in_turn(messages: list[AnyMessage]) -> set[str]:
-    """I dati che remember ha già ricordato in questo turno, dopo l'ultimo messaggio dell'utente."""
-    keys = set()
+def whole_address(schema: dict | None, values: dict[str, Any] | None, said: str) -> str:
+    """L'indirizzo da ricordare: quello del modulo con tutti i suoi pezzi, se `said` ne è solo una parte; se no `said`.
+
+    Il modello legge un segnaposto al posto della via scritta a mano, e ricopiando i pezzi una volta l'ha saltata.
+    """
+    schema, values = schema or {}, values or {}
+    street = next((" ".join(str(value).split()) for field in schema.get("fields") or []
+                   if isinstance(value := values.get(field.get("id")), str) and value.strip()
+                   and memory_key(field, value) == "indirizzo"), "")
+    rest = rest_of_address(schema, values, street) if street else []
+    whole = ", ".join([street, *rest])
+
+    def words(text: str) -> set[str]:
+        return {word for word in re.findall(r"\w+", text.casefold()) if len(word) > 2 or word.isdigit()}
+
+    return whole if rest and words(said) < words(whole) else said
+
+
+def done_in_turn(messages: list[AnyMessage] | None, tool: str) -> list[dict]:
+    """I risultati riusciti di un tool in questo turno, dopo l'ultimo messaggio dell'utente, dal primo all'ultimo."""
+    results = []
     for message in reversed(list(messages or [])):
         if isinstance(message, HumanMessage):
             break
-        if isinstance(message, ToolMessage) and message.name == "remember":
+        if isinstance(message, ToolMessage) and message.name == tool:
             try:
                 result = json.loads(message.text)
             except ValueError:
                 continue
-            if result.get("ok") is True and isinstance(result.get("key"), str):
-                keys.add(result["key"])
-    return keys
+            if isinstance(result, dict) and result.get("ok") is True:
+                results.append(result)
+    return results[::-1]
 
 
-def memory_note(schema: dict, values: dict[str, Any], user: UserContext, remembered_now: set[str],
+def remembered_in_turn(messages: list[AnyMessage] | None) -> dict[str, list[str]]:
+    """I dati che remember ha già ricordato in questo turno, con i valori nell'ordine in cui li ha scritti."""
+    remembered: dict[str, list[str]] = {}
+    for result in done_in_turn(messages, "remember"):
+        if isinstance(result.get("key"), str):
+            remembered.setdefault(result["key"], []).append(str(result.get("value", "")))
+    return remembered
+
+
+def memory_now(memory: MemoryContext | None, messages: list[AnyMessage] | None) -> MemoryContext | None:
+    """La memoria con quello che è successo in questo turno: il widget la rimanda aggiornata solo al messaggio dopo."""
+    if memory is None:
+        return None
+    if switched := done_in_turn(messages, "set_memory"):
+        enabled = switched[-1].get("enabled") is True
+        memory = MemoryContext(enabled=enabled, asked=True, values=memory.values if enabled else {})
+    remembered = {key: values[-1] for key, values in remembered_in_turn(messages).items()}
+    return memory.model_copy(update={"values": {**memory.values, **remembered}}) if memory.enabled else memory
+
+
+def memory_note(schema: dict, values: dict[str, Any], user: UserContext, remembered_now: dict[str, list[str]],
                 hide: Callable[[str], str] = str) -> str:
     """La parte dello stato del modulo sulla memoria: cosa ricordare adesso, o la domanda da fare. Vuota se niente.
 

@@ -71,10 +71,10 @@ def test_memory_on_lists_the_new_data_of_the_form_and_nothing_else():
         # il cellulare con lo spazio è diverso da quello in memoria: si aggiorna
         ("cellulare", "347 1234567", "Cellulare"),
     ]
-    note = memory_note(SCHEMA, VALUES, user(memory), set())
+    note = memory_note(SCHEMA, VALUES, user(memory), {})
     assert "Call remember now" in note and "corso = Informatica" in note
     # già ricordati in questo turno: non si chiedono più
-    assert [key for key, _, _ in to_remember(SCHEMA, VALUES, user(memory), {"corso", "cellulare"})] == [
+    assert [key for key, _, _ in to_remember(SCHEMA, VALUES, user(memory), {"corso": ["Informatica"], "cellulare": ["347"]})] == [
         "carriera_precedente"]
 
 
@@ -98,10 +98,10 @@ def test_a_valid_fiscal_code_is_listed_unless_the_profile_has_one():
 
 
 def test_with_memory_off_the_question_is_asked_once_and_then_never():
-    never_asked = memory_note(SCHEMA, VALUES, user(MemoryContext()), set())
+    never_asked = memory_note(SCHEMA, VALUES, user(MemoryContext()), {})
     assert "never asked" in never_asked and "Sì, ricordali" in never_asked
-    assert memory_note(SCHEMA, VALUES, user(MemoryContext(asked=True)), set()) == ""
-    assert memory_note(SCHEMA, VALUES, user(None), set()) == ""
+    assert memory_note(SCHEMA, VALUES, user(MemoryContext(asked=True)), {}) == ""
+    assert memory_note(SCHEMA, VALUES, user(None), {}) == ""
 
 
 @pytest.mark.parametrize("labels, values, address", [
@@ -118,8 +118,8 @@ def test_with_memory_off_the_question_is_asked_once_and_then_never():
 def test_the_address_to_remember_has_all_its_parts(labels, values, address):
     schema = {"fields": [{"id": str(n), "label": label, "type": "text"} for n, label in enumerate(labels)]}
     form = {str(n): value for n, value in enumerate(values)}
-    note = memory_note(schema, form, user(MemoryContext(enabled=True, asked=True)), set())
+    note = memory_note(schema, form, user(MemoryContext(enabled=True, asked=True)), {})
     assert f"- indirizzo = {address} (field" in note
     # ricordato intero, non si propone di nuovo
     memory = MemoryContext(enabled=True, asked=True, values={"indirizzo": address, "cellulare": "3471234567"})
-    assert memory_note(schema, form, user(memory), set()) == ""
+    assert memory_note(schema, form, user(memory), {}) == ""

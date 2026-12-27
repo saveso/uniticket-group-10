@@ -12,7 +12,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage
 
 from ..client.context import ConversationContext
-from ..forms.memory import memory_note, remembered_in_turn
+from ..forms.memory import memory_note, memory_now, remembered_in_turn
 from ..forms.progress import document_note, form_progress, status_text
 from ..privacy import PersonalData, written_by_agent
 from ..guardrail.node import HideStopped
@@ -217,7 +217,8 @@ class ShowProgress(AgentMiddleware):
         personal = PersonalData(user, values, written_by_agent(request.messages))
         status = status_text(progress, personal.hide_values(values), problems, document)
         # la memoria: i valori da ricordare li trova il codice, il modello conferma chiamando remember
-        memory = memory_note(schema, values, user, remembered_in_turn(request.messages), personal.hide_alone) if user else ""
+        memory = memory_note(schema, values, user.model_copy(update={"memory": memory_now(user.memory, request.messages)}),
+                             remembered_in_turn(request.messages), personal.hide_alone) if user else ""
         whose = document_note(request.state.get("document"), user.first_name, user.last_name) if user else ""
         already = ALREADY_SAID if said_something(request.messages) else ""
         note = SystemMessage(content="\n\n".join(part for part in (status, whose, memory, already) if part))

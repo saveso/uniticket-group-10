@@ -1,6 +1,7 @@
 """Cosa manca in un modulo, e come lo viene a sapere il modello prima di rispondere."""
 
 import asyncio
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -11,6 +12,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from app.agents.answer import ALREADY_SAID
 from app.agents.form_filler import ShowProgress
 from app.client.api import FieldValidationError, FormValidationResult
+from app.client.context import MemoryContext, UserContext
 from app.forms.progress import describe, form_progress, status_text
 
 
@@ -60,11 +62,11 @@ def test_only_a_few_options_are_listed_without_the_empty_one():
     assert describe(many).endswith("39 options, see the schema")
 
 
-def run(state, validation, messages=None):
+def run(state, validation, messages=None, user=None):
     """Cosa legge il modello dopo il middleware, e la chiamata di validazione."""
     api = SimpleNamespace(validate_form=validation)
     request = SimpleNamespace(state=state, messages=messages or [HumanMessage("ciao")],
-                              runtime=SimpleNamespace(context=SimpleNamespace(uniticket=api, category_id=7)))
+                              runtime=SimpleNamespace(context=SimpleNamespace(uniticket=api, category_id=7, user=user)))
     request.override = lambda messages: SimpleNamespace(messages=messages)
 
     async def handler(received):
@@ -133,3 +135,59 @@ def test_a_complete_form_does_not_hide_a_request_for_another_service():
 
     assert handoff in complete and handoff not in missing
     assert language in complete and language in missing
+
+
+# --- la memoria nello stesso turno: quello che è appena successo conta già ------------------------------------
+
+FORM = {"fields": [item("telefono"), {**item("residente_in"), "label": "Residente in"}, {**item("cap"), "label": "CAP"},
+                   {**item("struttura"), "label": "Dipartimento di afferenza"}, item("nome")]}
+VALUES = {"telefono": "347 1234567", "residente_in": "Via Popilia 12", "cap": "87100", "struttura": "Dipartimento di Fisica"}
+WHOLE = "indirizzo = {{campo:residente_in}}, {{campo:cap}} (field"
+
+
+def memory_part(memory, *steps, values=VALUES):
+    """La parte sulla memoria di quello che il modello legge, dopo le chiamate già fatte in questo turno."""
+    turn = [HumanMessage("ecco")]
+    for n, (name, result) in enumerate(steps):
+        turn += [AIMessage("", tool_calls=[{"name": name, "args": {}, "id": f"c{n}"}]),
+                 ToolMessage(json.dumps({"ok": True, **result}), tool_call_id=f"c{n}", name=name)]
+    user = UserContext(first_name="Ada", last_name="Prova", email="ada@x.it", identifier=None, is_employee=False, memory=memory)
+    return run({"form_schema": FORM, "form_fields": values}, AsyncMock(), turn, user)[-1].partition("#Memory#")[2]
+
+
+def test_after_a_yes_the_model_is_told_what_is_still_to_remember_and_not_to_ask_again():
+    note = memory_part(MemoryContext(), ("set_memory", {"enabled": True}),
+                       ("remember", {"key": "cellulare", "value": "3471234567"}),
+                       ("remember", {"key": "dipartimento", "value": "Dipartimento di Fisica"}))
+
+    assert "Memory is on" in note and "never asked" not in note
+    # il dipartimento è già ricordato con l'altro nome: chiederlo di nuovo costa una chiamata e lo scrive due volte
+    assert "indirizzo = " in note and "cellulare" not in note and "struttura_di_afferenza" not in note
+
+
+def test_after_a_no_the_model_is_not_told_to_ask():
+    assert "never asked" in memory_part(MemoryContext())
+    assert memory_part(MemoryContext(), ("set_memory", {"enabled": False})) == ""
+
+
+def test_the_street_remembered_before_the_rest_was_written_is_completed_once():
+    on = MemoryContext(enabled=True, asked=True, values={"cellulare": "347 1234567", "struttura_di_afferenza": "Dipartimento di Fisica"})
+    street, whole = ({"key": "indirizzo", "value": value} for value in ("Via Popilia 12", "Via Popilia 12, 87100"))
+
+    # scritti a mano nella pagina: il modello legge i segnaposto
+    assert WHOLE in memory_part(on, ("remember", street))
+    assert memory_part(on, ("remember", street), ("remember", whole)) == ""
+    # il modello ha ripetuto la sola via: non si insiste
+    assert memory_part(on, ("remember", street), ("remember", street)) == ""
+    # non c'è altro da aggiungere
+    assert memory_part(on, ("remember", street), values={**VALUES, "cap": ""}) == ""
+
+
+@pytest.mark.parametrize("remembered, proposed", [
+    ("Via Popilia 12", True),  # ricordata a metà in un altro modulo
+    ("Via Popilia 12, Cosenza", False), ("via Popilia 12, 87100 Cosenza (CS)", False),  # già completo, scritto in altro modo
+])
+def test_only_a_bare_street_in_memory_is_completed(remembered, proposed):
+    memory = MemoryContext(enabled=True, asked=True, values={
+        "cellulare": "347 1234567", "struttura_di_afferenza": "Dipartimento di Fisica", "indirizzo": remembered})
+    assert (WHOLE in memory_part(memory)) is proposed
