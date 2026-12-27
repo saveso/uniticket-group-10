@@ -206,8 +206,14 @@ class PersonalData:
         return {field_id: self.hide_value(field_id, value) for field_id, value in fields.items()}
 
     def hide_alone(self, value: str) -> str:
-        """Un valore del modulo senza il suo campo, come nella memoria: "Via Garibaldi" scritto a mano si riconosce solo intero."""
-        return self.exact.get(" ".join(value.split()).casefold()) or self.hide_names(value)
+        """Un valore del modulo senza il suo campo, come nella memoria: "Via Garibaldi" scritto a mano si riconosce intero,
+        o dentro l'indirizzo completo."""
+        if known := self.exact.get(" ".join(value.split()).casefold()):
+            return known
+        texts = {str(text): field_id for field_id, text in self.by_hand.items() if not isinstance(text, list)}
+        for text in sorted(texts, key=len, reverse=True):
+            value = _whole(text).sub(f"{{{{campo:{texts[text]}}}}}", value)
+        return self.hide_names(value)
 
     def hide_schema(self, schema: dict[str, Any] | None) -> dict[str, Any] | None:
         """Lo schema con i valori iniziali come il modello legge quelli del modulo. Nell'estensione del browser sono quelli che i

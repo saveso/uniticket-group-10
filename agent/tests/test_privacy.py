@@ -329,6 +329,21 @@ def test_the_memory_does_not_say_what_the_user_wrote_in_the_page_and_keeps_the_r
     assert remembered == {"ok": True, "key": "indirizzo", "value": BY_HAND["indirizzo_di_residenza"]}
 
 
+def test_the_whole_address_is_remembered_and_the_part_written_by_hand_stays_hidden(monkeypatch):
+    values = {"indirizzo_di_residenza": "Via Garibaldi 3", "cap": "87036", "citta": "Rende"}
+    whole = "{{campo:indirizzo_di_residenza}}, {{campo:cap}}, Rende"
+    model = Model(AIMessage("", tool_calls=[{"name": "remember", "args": {"key": "indirizzo", "value": whole}, "id": "1"}]),
+                  AIMessage("Me lo ricordo."), AIMessage("Prego."))
+    user = ADA.model_copy(update={"memory": MemoryContext(enabled=True, asked=True)})
+    first = run(monkeypatch, model, [HumanMessage("ricordalo")], fields=values, schema=form_of_the_page(values), user=user)
+    run(monkeypatch, model, [*first["messages"], HumanMessage("grazie")], fields=values, schema=form_of_the_page(values), user=user)
+
+    read = what_was_read(model)
+    assert f"indirizzo = {whole} (field" in read and "Garibaldi" not in read and "87036" not in read
+    [remembered] = [json.loads(m.text) for m in first["messages"] if isinstance(m, ToolMessage) and m.name == "remember"]
+    assert remembered == {"ok": True, "key": "indirizzo", "value": "Via Garibaldi 3, 87036, Rende"}
+
+
 @pytest.mark.parametrize("category_id", [None, 7])
 def test_both_agents_give_the_judge_the_hidden_answer(monkeypatch, category_id):
     from app.guardrail.output import OutputGuard

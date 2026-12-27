@@ -102,3 +102,24 @@ def test_with_memory_off_the_question_is_asked_once_and_then_never():
     assert "never asked" in never_asked and "Sì, ricordali" in never_asked
     assert memory_note(SCHEMA, VALUES, user(MemoryContext(asked=True)), set()) == ""
     assert memory_note(SCHEMA, VALUES, user(None), set()) == ""
+
+
+@pytest.mark.parametrize("labels, values, address", [
+    # gli altri pezzi sono i campi subito dopo: la provincia di nascita, che sta prima, non c'entra
+    (("Provincia", "Residente in", "Provincia di residenza", "CAP", "Via e Numero civico", "Cellulare"),
+     ("RM", "Rende", "CS", 87036, "Via Popilia 12", "3471234567"), "Rende, CS, 87036, Via Popilia 12"),
+    (("Indirizzo di residenza", "CAP", "Città", "Provincia"), ("Via Popilia 12", "87036", "", "CS"),
+     "Via Popilia 12, 87036, CS"),
+    # già scritti nel campo dell'indirizzo
+    (("Indirizzo di residenza", "CAP", "Città"), ("Via Popilia 12, 87036 Rende (CS)", "87036", "Rende"),
+     "Via Popilia 12, 87036 Rende (CS)"),
+    (("Indirizzo di residenza", "Importo totale", "Città"), ("Via Popilia 12", "345,60", "Roma"), "Via Popilia 12"),
+])
+def test_the_address_to_remember_has_all_its_parts(labels, values, address):
+    schema = {"fields": [{"id": str(n), "label": label, "type": "text"} for n, label in enumerate(labels)]}
+    form = {str(n): value for n, value in enumerate(values)}
+    note = memory_note(schema, form, user(MemoryContext(enabled=True, asked=True)), set())
+    assert f"- indirizzo = {address} (field" in note
+    # ricordato intero, non si propone di nuovo
+    memory = MemoryContext(enabled=True, asked=True, values={"indirizzo": address, "cellulare": "3471234567"})
+    assert memory_note(schema, form, user(memory), set()) == ""

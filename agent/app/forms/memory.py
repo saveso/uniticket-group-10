@@ -40,6 +40,8 @@ FIELD_KEYS = (
     ("indirizzo", re.compile(r"indirizzo di residenza|residente in|residenza|^indirizzo$")),
     ("qualifica", re.compile(r"qualifica|ruolo")),
 )
+# I pezzi dell'indirizzo che nei moduli hanno un campo loro, subito dopo quello dell'indirizzo.
+ADDRESS_PART = re.compile(r"cap|citt[aà]|(comune|provincia)( di residenza)?|via e numero civico|numero civico")
 
 
 def memory_key(field: dict, value: str = "") -> str | None:
@@ -109,6 +111,26 @@ def to_remember(schema: dict, values: dict[str, Any], user: UserContext,
     return list(found.values())
 
 
+def rest_of_address(schema: dict, values: dict[str, Any], address: str) -> list[str]:
+    """CAP, città, provincia e via scritti nei campi subito dopo quello dell'indirizzo, se l'indirizzo non li dice già.
+
+    Li mette insieme il codice perché il modello può non leggere l'indirizzo: vede un segnaposto, e non sa cosa manca.
+    """
+    fields = iter(schema.get("fields") or [])
+    for field in fields:
+        if plain(values.get(field.get("id")) or "") == plain(address) and memory_key(field, address) == "indirizzo":
+            break
+    parts = []
+    for field in fields:
+        if not ADDRESS_PART.fullmatch(plain(field.get("label") or field.get("id")).rstrip(" :*")):
+            break
+        value = values.get(field.get("id"))
+        part = "" if isinstance(value, (bool, list, dict)) else " ".join(str(value or "").split())
+        if part and not re.search(rf"(?<!\w){re.escape(part)}(?!\w)", address, re.IGNORECASE):
+            parts.append(part)
+    return parts
+
+
 def remembered_in_turn(messages: list[AnyMessage]) -> set[str]:
     """I dati che remember ha già ricordato in questo turno, dopo l'ultimo messaggio dell'utente."""
     keys = set()
@@ -137,7 +159,9 @@ def memory_note(schema: dict, values: dict[str, Any], user: UserContext, remembe
     pending = to_remember(schema, values, user, remembered_now)
     if not pending:
         return ""
-    lines = "\n".join(f"- {key} = {hide(value)} (field «{label}»)" for key, value, label in pending)
+    whole = {key: [value, *(rest_of_address(schema, values, value) if key == "indirizzo" else [])]
+             for key, value, _ in pending}
+    lines = "\n".join(f"- {key} = {', '.join(map(hide, whole[key]))} (field «{label}»)" for key, _, label in pending)
     if memory.enabled:
         return ("#Memory#\nMemory is on and it does not have these values of the form yet. Call remember now for each "
                 "one that is the user's own data, and skip the ones that are not:\n" + lines)
