@@ -1,5 +1,6 @@
 """Costruisce il flusso che cerca e propone le tipologie di richiesta."""
 
+from itertools import takewhile
 from typing import Literal
 from uuid import uuid4
 
@@ -98,14 +99,12 @@ I dipartimenti dell'Università della Calabria, con sigla, nome esteso e corsi d
 def decided_categories(messages: list[AnyMessage]) -> list[dict]:
     """Le categorie decise da find_ticket_categories nell'ultimo giro di tool; nessuna se non è stato chiamato.
 
-    Il triage può chiamare più tool insieme: il risultato di find non è per forza l'ultimo messaggio.
+    Il triage può chiamare più tool insieme, e cercare insieme due cose chieste nello stesso messaggio: valgono tutte
+    le ricerche del giro, nell'ordine in cui le ha fatte e senza ripetere una categoria.
     """
-    for message in reversed(messages):
-        if not isinstance(message, ToolMessage):
-            break
-        if (result := find_result(message)) is not None:
-            return result["categories"]
-    return []
+    last_round = list(takewhile(lambda message: isinstance(message, ToolMessage), reversed(messages)))
+    results = [result for message in reversed(last_round) if (result := find_result(message)) is not None]
+    return list({category["id"]: category for result in results for category in result["categories"]}.values())
 
 
 def only_buttons(messages: list[AnyMessage]) -> bool:

@@ -9,6 +9,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from app import graph
+from app.agents.triage import decided_categories
 from app.agents import triage
 from app.agents.answer import ALREADY_SAID
 from app.tools import triage as tools
@@ -124,6 +125,19 @@ def test_a_proposal_shows_the_decided_cards_and_then_the_assistant_answers(monke
     assert messages[-1].content == "Ecco il modulo per il certificato."
     # L'assistente scrive la risposta dopo aver visto la decisione e le card.
     assert isinstance(model.seen[-1][-1], ToolMessage)
+
+
+def test_two_requests_searched_together_show_the_cards_of_both():
+    def found(call_id, *categories):
+        return ToolMessage(json.dumps({"action": "PROPOSE", "categories": [{"id": category} for category in categories]}),
+                           name="find_ticket_categories", tool_call_id=call_id)
+
+    def cards(*results):
+        return [category["id"] for category in decided_categories([HumanMessage("due cose"), find_call(), *results])]
+
+    assert cards(found("a", 2, 5), found("b", 1, 2)) == [2, 5, 1]
+    # una delle due non c'è nel catalogo: la card dell'altra si vede lo stesso
+    assert cards(found("a", 2), found("b")) == [2]
 
 
 def test_after_the_reply_buttons_the_turn_ends_without_writing_the_answer_again(monkeypatch):
