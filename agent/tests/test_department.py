@@ -1,35 +1,125 @@
-"""Il dipartimento nominato dall'utente: Jev ne riceve la sigla e i moduli, anche se la ricerca li ha messi in basso."""
+"""Il dipartimento dell'utente nella scelta dei moduli: detto a Jev, tolti quelli degli altri, e quando va chiesto."""
 
 import pytest
 
-from app.decision.department import with_department
-from helpers import ids, make_category
+from app.decision import Decision, Estimate
+from app.decision.department import decide_for, depends_on_department
+from helpers import FirstCandidateModel, ids, make_category
 
 OTHERS = [make_category(i, structure_name="DiBEST") for i in range(1, 15)]
 OWN = [make_category(i, structure_name="DIMES") for i in range(21, 28)]
 QUERY = "certificato di laurea, ingegneria informatica"
 
-
-def test_jev_is_told_the_department_of_the_course():
-    asked, _ = with_department(QUERY, OTHERS, 14)
-
-    assert asked == f"{QUERY} (DIMES)"
-
-
-def test_the_forms_of_that_department_are_among_the_ones_jev_reads():
-    _, ranked = with_department(QUERY, [*OTHERS, *OWN], 14)
-
-    # i primi nove della ricerca restano dove sono, e nessun modulo si perde
-    assert ids(ranked[:14]) == [*range(1, 10), *range(21, 26)]
-    assert sorted(ids(ranked)) == ids([*OTHERS, *OWN])
+DEMACS = make_category(338, "Richiesta di certificato", structure_id=1, structure_name="DeMaCS")
+DIBEST = make_category(316, "Richiesta Certificato di Iscrizione", structure_id=2, structure_name="DiBEST")
+CTC = make_category(310, "Richiesta certificati di iscrizione e laurea", structure_id=4, structure_name="CTC")
+OFFICE = make_category(319, "Certificato Uso Estero", structure_id=3, structure_name="Servizi Didattici")
 
 
-def test_with_few_places_the_forms_of_that_department_come_first():
-    _, ranked = with_department(QUERY, [*OTHERS, *OWN], 2)
+class Shares(FirstCandidateModel):
+    """Modello finto: a ogni domanda usa le quote seguenti, per ID, e dà quello che resta a "nessuna va bene"."""
 
-    assert ids(ranked[:2]) == [21, 22]
+    def __init__(self, *answers, max_candidates=14):
+        super().__init__(max_candidates=max_candidates)
+        self.answers, self.calls = list(answers), []
+
+    def estimate(self, query, candidates):
+        self.calls.append((query, ids(candidates)))
+        shares = self.answers[min(len(self.calls), len(self.answers)) - 1]
+        categories = [(category, shares.get(category.id, 0)) for category in candidates]
+        return Estimate(categories=categories, no_match=1 - sum(share for _, share in categories))
 
 
-@pytest.mark.parametrize("query", ["certificato di laurea", "passo da economia a giurisprudenza"])
-def test_nothing_changes_if_the_department_is_not_one(query):
-    assert with_department(query, [*OTHERS, *OWN], 14) == (query, [*OTHERS, *OWN])
+def test_the_model_is_told_the_department_and_reads_its_forms():
+    model = Shares({21: 1})
+
+    decide_for(model, QUERY, [*OTHERS, *OWN], "DIMES")
+
+    # i primi nove della ricerca restano dove sono
+    assert model.calls == [(f"{QUERY} (DIMES)", [*range(1, 10), *range(21, 26)])]
+
+
+def test_with_few_places_the_forms_of_the_department_come_first():
+    model = Shares({21: 1}, max_candidates=2)
+
+    decide_for(model, QUERY, [*OTHERS, *OWN], "DIMES")
+
+    assert model.calls[0][1] == [21, 22]
+
+
+def test_without_a_department_the_model_reads_the_search_as_it_is():
+    model = Shares({1: 1})
+
+    decide_for(model, "certificato di laurea", [*OTHERS, *OWN], None)
+
+    assert model.calls == [("certificato di laurea", ids(OTHERS))]
+
+
+def test_the_forms_of_the_other_departments_are_left_out():
+    model = Shares({338: 0.69, 316: 0.18})
+
+    assert decide_for(model, QUERY, [DEMACS, DIBEST], "DeMaCS") == Decision("PROPOSE", [DEMACS])
+    assert len(model.calls) == 1
+
+
+def test_a_form_of_a_common_office_is_for_everyone():
+    decision = decide_for(Shares({338: 0.4, 316: 0.3, 319: 0.3}), QUERY, [DEMACS, DIBEST, OFFICE], "DeMaCS")
+
+    assert decision == Decision("PROPOSE", [DEMACS, OFFICE])
+
+
+def test_the_form_of_the_department_is_found_behind_the_similar_ones_of_the_others():
+    model = Shares({316: 0.45, 338: 0.27, 310: 0.15}, {338: 0.76})
+
+    decision = decide_for(model, QUERY, [DIBEST, DEMACS, CTC, OFFICE], "DeMaCS")
+
+    assert decision == Decision("PROPOSE", [DEMACS])
+    assert model.calls[1] == (f"{QUERY} (DeMaCS)", [338, 319])
+
+
+def test_another_form_of_the_department_does_not_take_the_place_of_the_one_it_lacks():
+    badge = make_category(302, "Richiesta Badge", structure_id=1, structure_name="DeMaCS")
+
+    model = Shares({316: 0.5, 310: 0.2, 302: 0.16}, {302: 0.3, 319: 0.15})
+
+    assert decide_for(model, QUERY, [DIBEST, CTC, badge, OFFICE], "DeMaCS") == Decision("PROPOSE", [DIBEST, CTC, badge])
+
+
+def test_a_form_of_another_department_stays_if_the_users_has_none():
+    barrier = make_category(3, "Abilitazione accesso sbarra cubi 45B", structure_name="DInCi")
+    model = Shares({3: 1})
+
+    assert decide_for(model, "aprire la sbarra dei cubi 45B, lettere", [barrier, OFFICE], "DiSU") == Decision("PROPOSE", [barrier])
+    # senza moduli del suo dipartimento non c'è niente da richiedere al modello
+    assert len(model.calls) == 1
+
+
+def test_a_request_that_is_not_clear_is_not_decided_by_the_department():
+    model = Shares({316: 0.4, 310: 0.2})
+
+    decision = decide_for(model, QUERY, [DIBEST, CTC, DEMACS], "DeMaCS")
+
+    assert (decision.action, len(model.calls)) == ("ASK", 1)
+
+
+def test_the_version_added_by_the_code_counts_as_a_form_of_the_department():
+    forms = [make_category(i, f"Riconoscimento esami - {name}", structure_id=i, structure_name=name)
+             for i, name in enumerate(["DiSU", "DiScAG", "DFSSN"], start=1)]
+
+    decision = decide_for(Shares({1: 0.4, 2: 0.3}), "riconoscimento esami, farmacia", forms, "DFSSN")
+
+    assert (decision.action, ids(decision.categories)) == ("ASK", [3])
+
+
+@pytest.mark.parametrize("decision, depends", [
+    (Decision("PROPOSE", [DEMACS, DIBEST]), True),
+    (Decision("ASK", [DEMACS, DIBEST], too_many=True), True),
+    (Decision("PROPOSE", [DIBEST]), False),
+    # il modulo di un ufficio comune può essere quello giusto per tutti
+    (Decision("PROPOSE", [DEMACS, DIBEST, OFFICE]), False),
+    # non si sa ancora che cosa serve: il dipartimento non basterebbe
+    (Decision("ASK", [DEMACS, DIBEST]), False),
+    (Decision("NO_MATCH"), False),
+])
+def test_the_department_matters_when_only_departments_have_the_service(decision, depends):
+    assert depends_on_department(decision) == depends

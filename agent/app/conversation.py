@@ -21,15 +21,27 @@ def find_result(message: AnyMessage) -> dict | None:
     return None
 
 
-def questions_asked(messages: list[AnyMessage]) -> int:
-    """Quante domande (ASK) sono state fatte per la richiesta in corso: una proposta o un "non c'è" la chiudono."""
+def open_questions(messages: list[AnyMessage]) -> list[dict]:
+    """Le domande (ASK) fatte per la richiesta in corso: una proposta o un "non c'è" la chiudono."""
     # shortcut: conta dall'ultima proposta, non per argomento: chi cambia richiesta dopo una domanda riparte
     # con una domanda già contata. Da rivedere se capita spesso.
-    asked = 0
+    asked: list[dict] = []
     for message in messages:
-        action = (find_result(message) or {}).get("action")
-        if action == Action.ASK:
-            asked += 1
-        elif action in (Action.PROPOSE, Action.NO_MATCH):
-            asked = 0
+        result = find_result(message) or {}
+        if result.get("action") == Action.ASK:
+            asked.append(result)
+        elif result.get("action") in (Action.PROPOSE, Action.NO_MATCH):
+            asked = []
     return asked
+
+
+def questions_asked(messages: list[AnyMessage]) -> int:
+    """Quante domande sono state fatte per la richiesta in corso, senza quella sul dipartimento: quella non dice se le
+    categorie trovate vanno bene, quindi non conta per smettere di chiedere."""
+    return sum(not result.get("ask_department") for result in open_questions(messages))
+
+
+def department_asked(messages: list[AnyMessage], department: str | None = None) -> bool:
+    """Se per questa richiesta si è già chiesto il dipartimento o, se si sa qual è, già detto che lì il modulo non c'è."""
+    return any(result.get("ask_department") and result.get("department_without_form") == department
+               for result in open_questions(messages))

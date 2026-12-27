@@ -92,6 +92,11 @@ def test_too_many_likely_categories_are_asked_with_the_first_five():
 
     assert decision.action == "ASK"
     assert ids(decision.categories) == [1, 2, 3, 4, 5]
+    assert decision.too_many
+
+
+def test_a_question_with_another_likely_hypothesis_is_not_for_too_many_categories():
+    assert not decide(Estimate(categories=[(ESSE3, 0.6)], needs_info=0.4)).too_many
 
 
 def test_a_decision_model_must_implement_estimate():

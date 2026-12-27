@@ -119,9 +119,18 @@ choice between the candidates and two more options: `NONE` (no form fits) and `V
 Its probabilities add up to 1, so they already are the estimate. A choice takes at most `JEV_MAX_CANDIDATES`
 options (16), `NONE` and `VAGUE` included.
 
-On a form Jev reads only the short name of the office, such as "DIMES". When the request names one department, or one of its
-degree courses, [department.py](../app/decision/department.py) adds that short name to the request and gives the last 5
-places to the forms of that department that the search ranked lower.
+Many services have one form for each department, often under another title, and on a form Jev reads only the short name of
+the office, such as "DIMES". [department.py](../app/decision/department.py) handles the department of the user:
+
+- When the request names one department, or one of its degree courses, its short name is added to the request and the last
+  5 places go to its forms that the search ranked lower. If a form of that department is chosen, the forms of the other
+  departments are left out. If the first form is of another department, Jev chooses again among the forms of the user's
+  department and of the common offices only; if none fits, the first choice stays.
+- When the likely forms are only of departments, and of more than one, showing them would mean picking a few departments
+  at random. The department in the memory decides, if the remembered data agree on one and it has the form
+  (`remembered_department` in the result). Otherwise the result is an `ASK` without cards (`ask_department`): the
+  assistant asks once which department, and says if the one it knows has no form for this (`department_without_form`).
+  Who does not answer, sees the forms that were found.
 
 A fixed rule then takes the most likely hypotheses until they reach 80% together:
 

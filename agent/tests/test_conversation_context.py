@@ -74,6 +74,21 @@ def test_the_form_filler_receives_placeholders_for_the_whole_profile(monkeypatch
         assert private not in text, private
 
 
+@pytest.mark.parametrize("remembered, useful, departments", [
+    ({"corso": "LM Scienze Storiche", "dipartimento": "Dipartimento di Studi Umanistici"}, {"corso", "dipartimento"}, ["DiSU"]),
+    ({"struttura_di_afferenza": "Biblioteca", "qualifica": "tecnico"}, {"struttura_di_afferenza", "qualifica"}, []),
+    # non si sa quale dei due vale: il modello non li vede, così il dipartimento si chiede
+    ({"corso": "LM Scienze Storiche", "dipartimento": "Dipartimento di Matematica e Informatica", "qualifica": "tutor"},
+     {"qualifica"}, ["DiSU", "DeMaCS"]),
+])
+def test_remembered_data_that_do_not_agree_are_not_used_to_search(remembered, useful, departments):
+    user = UserContext(first_name="Ada", last_name="Rossi", email="ada@example.com", identifier=None, is_employee=False,
+                       memory=MemoryContext(enabled=True, values=remembered))
+
+    assert set(json.loads(user.for_search())["memory"]) == useful
+    assert user.departments == departments
+
+
 def test_without_a_memory_the_search_context_is_still_valid():
     user = UserContext(first_name="Ada", last_name="Rossi", email="ada@example.com", identifier=None, is_employee=True)
     assert json.loads(user.for_search()) == {"is_employee": True, "memory": {}}

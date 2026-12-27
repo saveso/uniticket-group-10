@@ -87,6 +87,8 @@ class Decision:
     categories: list[TicketCategory] = field(default_factory=list)
     # In una domanda (ASK): l'ipotesi più probabile è che nessuna categoria vada bene.
     no_match_likely: bool = False
+    # In una domanda (ASK): le ipotesi probabili sono solo categorie, ma più di quante se ne possono proporre.
+    too_many: bool = False
 
 
 def decide(estimate: Estimate) -> Decision:
@@ -98,7 +100,8 @@ def decide(estimate: Estimate) -> Decision:
     only_categories = len(categories) == len(likely)
     if categories and only_categories and len(categories) <= MAX_OPTIONS:
         return Decision(Action.PROPOSE, categories)
-    return Decision(Action.ASK, categories[:MAX_OPTIONS], no_match_likely=likely[:1] == [Hypothesis.NO_MATCH])
+    return Decision(Action.ASK, categories[:MAX_OPTIONS], no_match_likely=likely[:1] == [Hypothesis.NO_MATCH],
+                    too_many=bool(categories) and only_categories)
 
 
 def stop_asking(decision: Decision, asked: int) -> Decision:

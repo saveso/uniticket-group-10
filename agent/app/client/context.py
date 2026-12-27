@@ -3,6 +3,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from pydantic.json_schema import SkipJsonSchema
 from .api import UniTicketAPI
+from ..agents.departments import departments_in
 from ..privacy import profile_values
 
 class TaxpayerData(BaseModel):
@@ -22,8 +23,10 @@ class MemoryContext(BaseModel):
     values: dict[str, str] = Field(default_factory=dict)
 
 
+# I dati ricordati da cui si ricava il dipartimento dell'utente.
+DEPARTMENT_MEMORY = ("corso", "dipartimento", "struttura_di_afferenza")
 # I dati ricordati che aiutano a trovare un modulo e non dicono chi è l'utente.
-SEARCH_MEMORY = ("corso", "dipartimento", "struttura_di_afferenza", "qualifica")
+SEARCH_MEMORY = (*DEPARTMENT_MEMORY, "qualifica")
 
 
 class UserContext(BaseModel):
@@ -53,12 +56,20 @@ class UserContext(BaseModel):
     def form_values(self) -> dict[str, Any]:
         return self._form_values
 
+    @property
+    def departments(self) -> list[str]:
+        """I dipartimenti nei dati ricordati, più d'uno se non vanno d'accordo: "LM Scienze Storiche", "Dipartimento di Fisica"."""
+        remembered = self.memory.values if self.memory else {}
+        return departments_in(", ".join(remembered.get(key, "") for key in DEPARTMENT_MEMORY))
+
     def for_search(self) -> str:
         """Quello che il triage sa dell'utente: niente che dica chi è, perché per trovare un modulo non serve e il modello
         può essere un servizio esterno. Il profilo lo riceve solo chi compila il modulo (`as_context`)."""
         remembered = self.memory.values if self.memory else {}
+        # se corso e dipartimento non vanno d'accordo non si sa quale vale: meglio chiederlo che cercare con uno a caso
+        useful = SEARCH_MEMORY if len(self.departments) < 2 else [key for key in SEARCH_MEMORY if key not in DEPARTMENT_MEMORY]
         return json.dumps({"is_employee": self.is_employee,
-                           "memory": {key: remembered[key] for key in SEARCH_MEMORY if key in remembered}},
+                           "memory": {key: remembered[key] for key in useful if key in remembered}},
                           ensure_ascii=False)
 
     def as_context(self) -> str:

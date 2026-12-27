@@ -10,12 +10,12 @@ from langchain_core.tools import ToolException, tool
 from langgraph.prebuilt import ToolRuntime
 from pydantic import Field
 
+from ..agents.departments import departments_in
 from ..client.context import ConversationContext
-from ..conversation import questions_asked
-from ..decision import decide_with, stop_asking
-from ..decision.department import with_department
+from ..conversation import department_asked, questions_asked
+from ..decision import Action, Decision, stop_asking
+from ..decision.department import decide_for, depends_on_department, own_form
 from ..decision.jev import jev
-from ..decision.versions import complete_versions
 from .shared import SHARED_TOOLS, hand_off
 
 
@@ -75,17 +75,31 @@ async def find_ticket_categories(
         raise ToolException("La ricerca nel catalogo non ha risposto. Non riprovare adesso e non dire che il servizio "
                             "non esiste: di' all'utente che la ricerca non funziona e di riprovare tra poco.") from error
     searched = perf_counter()
-    asked, ranked = with_department(query, candidates, decision_model.max_candidates)
-    decision = await to_thread(decide_with, decision_model, asked, ranked)
-    decided = perf_counter()
-    decision = complete_versions(decision, candidates, query)
+    messages = (runtime.state or {}).get("messages", [])
+    said = departments_in(query)
+    decision = await to_thread(decide_for, decision_model, query, candidates, said[0] if len(said) == 1 else None)
     # Dopo una domanda non se ne fa un'altra se resta più probabile che non ci sia nulla.
-    decision = stop_asking(decision, questions_asked((runtime.state or {}).get("messages", [])))
-    logger.info("Ricerca: %d moduli in %.2f s, decisione in %.2f s: %s %s", len(candidates), searched - started,
-                decided - searched, decision.action, [category.id for category in decision.categories])
+    decision = stop_asking(decision, questions_asked(messages))
+    about_department: dict[str, Any] = {}
+    if depends_on_department(decision) and len(said) < 2:
+        # Le card sarebbero di alcuni dipartimenti a caso. Se l'utente ha detto il suo, lì il modulo non c'è; se no vale
+        # quello ricordato. Altrimenti si chiede, una volta sola: chi non risponde vede le card trovate.
+        known = said or runtime.context.user.departments
+        department = known[0] if len(known) == 1 else None
+        own = None if said or not department else await to_thread(own_form, decision_model, query, candidates, department)
+        if own:
+            decision, about_department = own, {"remembered_department": department}
+        elif not department_asked(messages, department):
+            decision, about_department = Decision(Action.ASK), {"ask_department": True}
+            if department:
+                about_department["department_without_form"] = department
+    logger.info("Ricerca: %d moduli in %.2f s, decisione in %.2f s: %s %s%s", len(candidates), searched - started,
+                perf_counter() - searched, decision.action, [category.id for category in decision.categories],
+                "".join(f" {name}" for name in about_department))
     return {
         "action": decision.action,
         "categories": [category.model_dump(include=CANDIDATE_FIELDS) for category in decision.categories],
+        **about_department,
     }
 
 

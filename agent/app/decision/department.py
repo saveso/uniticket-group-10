@@ -1,27 +1,82 @@
-"""Il dipartimento che l'utente ha nominato, detto a Jev insieme alla richiesta.
+"""Il dipartimento dell'utente nella scelta dei moduli.
 
-Nella scheda di un modulo Jev legge solo la sigla della struttura ("DIMES"): non sa che ingegneria informatica è lì, e
-può scegliere il modulo di un altro dipartimento.
+Molti servizi hanno un modulo per ogni dipartimento, spesso con un titolo diverso: il certificato di iscrizione ce l'hanno
+in otto. Nella scheda di un modulo Jev legge solo la sigla della struttura ("DIMES"): non sa che ingegneria informatica è
+lì, e se non sa il dipartimento ne sceglie due o tre a caso.
 """
 
-from ..agents.departments import departments_in
+from dataclasses import replace
+
+from ..agents.departments import is_department
 from ..client.api import TicketCategory
+from .rules import Action, Decision, DecisionModel, decide_with
+from .versions import complete_versions
 
 # Quanti posti, tra i moduli che Jev valuta, vanno a quelli del dipartimento che la ricerca ha messo più in basso.
 RESERVED = 5
 
 
-def with_department(query: str, candidates: list[TicketCategory],
-                    limit: int) -> tuple[str, list[TicketCategory]]:
-    """La richiesta con la sigla del dipartimento, e i candidati con i suoi moduli tra i primi `limit`.
+def decide_for(model: DecisionModel, query: str, candidates: list[TicketCategory], department: str | None) -> Decision:
+    """La decisione del modello sapendo il dipartimento dell'utente, o senza se non si sa.
 
-    Se non ne nomina nessuno, o più di uno ("passo da economia a giurisprudenza"), resta tutto com'è.
+    I moduli degli altri dipartimenti si tolgono se ce n'è almeno uno del suo. Se il suo non c'è restano, perché può
+    servirgli proprio quello di un altro ("studio lettere, mi serve aprire la sbarra dei cubi 45B").
     """
-    named = departments_in(query)
-    if len(named) != 1:
-        return query, candidates
+    if not department:
+        return complete_versions(decide_with(model, query, candidates), candidates, query)
+    asked = _with(query, department)
+    decision = decide_with(model, asked, _own_within(candidates, department, model.max_candidates))
+    decision = complete_versions(decision, candidates, asked)
+    if _only_forms(decision) and _is_of_another(decision.categories[0], department):
+        return own_form(model, query, candidates, department) or decision
+    if not any(_is_of(category, department) for category in decision.categories):
+        return decision
+    usable = [category for category in decision.categories if not _is_of_another(category, department)]
+    return replace(decision, categories=usable)
+
+
+def own_form(model: DecisionModel, query: str, candidates: list[TicketCategory], department: str) -> Decision | None:
+    """Il modulo di quel dipartimento per una richiesta già chiara, o None se non ce l'ha.
+
+    Il modello sceglie solo tra i suoi e quelli degli uffici comuni: in mezzo a quelli degli altri dipartimenti, che
+    somigliano di più alla richiesta, il suo finirebbe in fondo, oppure ne uscirebbe uno che non c'entra (il badge).
+    """
+    usable = [category for category in candidates if not _is_of_another(category, department)]
+    if not any(_is_of(category, department) for category in usable):
+        return None
+    decision = decide_with(model, _with(query, department), _own_within(usable, department, model.max_candidates))
+    if decision.no_match_likely or not decision.categories or not _is_of(decision.categories[0], department):
+        return None
+    return Decision(Action.PROPOSE, decision.categories)
+
+
+def depends_on_department(decision: Decision) -> bool:
+    """Se si sa che cosa serve ma non per quale dipartimento: i moduli probabili sono solo di dipartimenti, e diversi."""
+    structures = {category.structure_name for category in decision.categories}
+    return _only_forms(decision) and len(structures) > 1 and all(is_department(name) for name in structures)
+
+
+def _with(query: str, department: str) -> str:
+    return f"{query} ({department})"
+
+
+def _only_forms(decision: Decision) -> bool:
+    """Se le ipotesi probabili sono solo moduli, anche quando sono troppi per proporli."""
+    return decision.action == Action.PROPOSE or decision.too_many
+
+
+def _own_within(candidates: list[TicketCategory], department: str, limit: int) -> list[TicketCategory]:
+    """I candidati con i moduli del dipartimento tra i primi `limit`, che sono quelli che il modello legge."""
     kept = max(limit - RESERVED, 0)
     lower = candidates[kept:]
-    own = [category for category in lower if category.structure_name.lower() == named[0].lower()][:RESERVED]
-    others = [category for category in lower if category not in own]
-    return f"{query} ({named[0]})", [*candidates[:kept], *own, *others]
+    own = [category for category in lower if _is_of(category, department)][:RESERVED]
+    return [*candidates[:kept], *own, *(category for category in lower if category not in own)]
+
+
+def _is_of(category: TicketCategory, department: str) -> bool:
+    return category.structure_name.lower() == department.lower()
+
+
+def _is_of_another(category: TicketCategory, department: str) -> bool:
+    """Se è di un altro dipartimento: il modulo di un ufficio comune serve a tutti."""
+    return is_department(category.structure_name) and not _is_of(category, department)

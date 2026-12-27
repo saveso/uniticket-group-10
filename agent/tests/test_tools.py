@@ -16,7 +16,7 @@ from app import conversation
 from app.agents.form_filler import FormFillerState
 from app.tools import form_filler, shared, triage as tools
 from app.client.api import FormField, FormSchema, UniTicketAPI
-from app.client.context import ConversationContext, UserContext
+from app.client.context import ConversationContext, MemoryContext, UserContext
 from app.decision import Estimate
 from helpers import FirstCandidateModel, make_category
 
@@ -47,7 +47,7 @@ def set_field_graph():
     return workflow.compile()
 
 
-def run_find(graph, found, excluded=None, history=(), query="certificato di laurea"):
+def run_find(graph, found, excluded=None, history=(), query="certificato di laurea", remembered=None):
     client = AsyncMock(spec=UniTicketAPI)
     client.search_ticket_categories.return_value = found
     args = {"query": query}
@@ -64,6 +64,7 @@ def run_find(graph, found, excluded=None, history=(), query="certificato di laur
                     email="ciccio.pasticcio@unical.it",
                     identifier=676767,
                     is_employee=True,
+                    memory=MemoryContext(enabled=True, values=remembered) if remembered else None,
                 ),
             )
     ))
@@ -759,8 +760,25 @@ def decided(action, *ids):
     return ToolMessage(content=content, name="find_ticket_categories", tool_call_id=f"call-{action}")
 
 
+def department_asked(without_form=None):
+    result = {"action": "ASK", "categories": [], "ask_department": True}
+    if without_form:
+        result["department_without_form"] = without_form
+    return ToolMessage(content=json.dumps(result), name="find_ticket_categories", tool_call_id="call-department")
+
+
 def test_the_conversation_recognizes_the_results_of_the_find_tool():
     assert tools.find_ticket_categories.name == conversation.FIND_TOOL
+
+
+def test_the_question_about_the_department_is_not_counted_with_the_others():
+    messages = [decided("ASK", 1), department_asked()]
+
+    assert conversation.questions_asked(messages) == 1
+    assert conversation.department_asked(messages)
+    assert not conversation.department_asked(messages, "DiSU")
+    assert conversation.department_asked([*messages, department_asked("DiSU")], "DiSU")
+    assert not conversation.department_asked([*messages, decided("PROPOSE", 2)])
 
 
 def test_questions_are_counted_for_the_current_request_only():
@@ -811,6 +829,120 @@ def test_finding_shows_every_version_of_a_form_when_the_model_leaves_one_out(fin
     decision, _ = run_find(find_graph, found)
 
     assert [category["id"] for category in decision["categories"]] == [1, 2, 3]
+
+
+class ByDepartment(FirstCandidateModel):
+    """Modello finto: riconosce i certificati; se tra questi c'è quello del dipartimento detto è sicuro, se no è indeciso."""
+
+    times = 0
+
+    def estimate(self, query, candidates):
+        self.asked, self.times = query, self.times + 1
+        forms = [category for category in candidates if "ertificat" in category.name]
+        forms = [category for category in forms if f"({category.structure_name})" in query] or forms
+        return Estimate(categories=[(category, 1 / len(forms)) for category in forms], no_match=0 if forms else 1)
+
+
+CERTIFICATES = [make_category(316, "Certificato di Iscrizione", structure_id=1, structure_name="DiBEST"),
+                make_category(310, "Certificati di iscrizione e laurea", structure_id=2, structure_name="CTC"),
+                make_category(309, "Richiesta certificati - DISU", structure_id=3, structure_name="DiSU"),
+                make_category(308, "Richiesta di assegnazione tesi", structure_id=3, structure_name="DiSU")]
+HISTORY = {"corso": "LM Scienze Storiche"}
+ASK_DEPARTMENT = {"action": "ASK", "categories": [], "ask_department": True}
+
+
+def shown(result):
+    return [category["id"] for category in result["categories"]]
+
+
+@pytest.fixture
+def by_department(monkeypatch):
+    model = ByDepartment()
+    monkeypatch.setattr(tools, "decision_model", model)
+    return model
+
+
+def test_the_department_is_asked_instead_of_showing_the_forms_of_some(find_graph, by_department):
+    result, _ = run_find(find_graph, CERTIFICATES)
+
+    assert result == ASK_DEPARTMENT
+
+
+def test_who_does_not_say_the_department_sees_the_forms_that_were_found(find_graph, by_department):
+    result, _ = run_find(find_graph, CERTIFICATES, history=[department_asked()])
+
+    assert (result["action"], shown(result)) == ("PROPOSE", [316, 310, 309])
+    assert "ask_department" not in result
+
+
+@pytest.mark.parametrize("remembered", [
+    HISTORY, {"dipartimento": "Dipartimento di Studi Umanistici"}, {"struttura_di_afferenza": "DiSU"},
+])
+def test_the_remembered_department_is_used_when_none_is_said(find_graph, by_department, remembered):
+    result, _ = run_find(find_graph, CERTIFICATES, remembered=remembered)
+
+    assert (result["action"], shown(result), result["remembered_department"]) == ("PROPOSE", [309], "DiSU")
+    assert by_department.asked == "certificato di laurea (DiSU)"
+
+
+def test_the_department_in_the_request_wins_over_the_remembered_one(find_graph, by_department):
+    result, _ = run_find(find_graph, CERTIFICATES, query="certificato di laurea, chimica", remembered=HISTORY)
+
+    assert shown(result) == [310]
+    assert "remembered_department" not in result
+
+
+def test_the_department_is_asked_when_the_remembered_data_do_not_agree(find_graph, by_department):
+    remembered = HISTORY | {"dipartimento": "Dipartimento di Matematica e Informatica"}
+
+    result, _ = run_find(find_graph, CERTIFICATES, remembered=remembered)
+
+    assert result == ASK_DEPARTMENT
+
+
+@pytest.mark.parametrize("options, department", [
+    ({"query": "certificato di laurea, giurisprudenza", "remembered": HISTORY}, "DiScAG"),
+    ({"remembered": {"corso": "Giurisprudenza"}}, "DiScAG"),
+    # "ce ne sono altri?": quello del suo dipartimento l'ha già visto
+    ({"remembered": HISTORY, "excluded": [309]}, "DiSU"),
+])
+def test_the_user_is_told_once_that_the_department_has_no_form(find_graph, by_department, options, department):
+    found = [category for category in CERTIFICATES if category.id not in options.get("excluded", [])]
+    told = ASK_DEPARTMENT | {"department_without_form": department}
+
+    first, _ = run_find(find_graph, found, history=[department_asked()], **options)
+    again, _ = run_find(find_graph, found, history=[department_asked(department)], **options)
+
+    assert first == told
+    assert (again["action"], shown(again)) == ("PROPOSE", [id for id in (316, 310, 309) if id not in options.get("excluded", [])])
+
+
+def test_another_form_of_the_department_is_not_shown_for_the_one_it_lacks(find_graph, by_department):
+    badge = make_category(302, "Richiesta Badge", structure_id=4, structure_name="DiCES")
+
+    result, _ = run_find(find_graph, [*CERTIFICATES, badge], query="certificato di laurea, scienze dell'educazione")
+
+    assert result == ASK_DEPARTMENT | {"department_without_form": "DiCES"}
+    # una volta con tutti i moduli e una con quelli che può usare, non di più: ogni volta si paga
+    assert by_department.times == 2
+
+
+def test_who_names_two_departments_is_not_asked_which_one(find_graph, by_department):
+    query = "certificato, passo da economia a giurisprudenza"
+
+    result, _ = run_find(find_graph, CERTIFICATES, query=query)
+
+    assert shown(result) == [316, 310, 309]
+    assert by_department.asked == query
+
+
+def test_the_memory_does_not_change_a_service_of_a_common_office(find_graph, by_department):
+    office = make_category(5, "Certificato per uso estero", structure_id=8, structure_name="Servizi Didattici")
+
+    result, _ = run_find(find_graph, [office, *CERTIFICATES], query="certificato per l'estero", remembered=HISTORY)
+
+    assert shown(result) == [5, 316, 310, 309]
+    assert by_department.asked == "certificato per l'estero"
 
 
 def test_set_field_uses_the_schema_already_read_in_the_turn():
