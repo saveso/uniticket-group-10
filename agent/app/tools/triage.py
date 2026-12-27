@@ -13,6 +13,7 @@ from pydantic import Field
 from ..client.context import ConversationContext
 from ..conversation import questions_asked
 from ..decision import decide_with, stop_asking
+from ..decision.department import with_department
 from ..decision.jev import jev
 from ..decision.versions import complete_versions
 from .shared import SHARED_TOOLS, hand_off
@@ -74,7 +75,8 @@ async def find_ticket_categories(
         raise ToolException("La ricerca nel catalogo non ha risposto. Non riprovare adesso e non dire che il servizio "
                             "non esiste: di' all'utente che la ricerca non funziona e di riprovare tra poco.") from error
     searched = perf_counter()
-    decision = await to_thread(decide_with, decision_model, query, candidates)
+    asked, ranked = with_department(query, candidates, decision_model.max_candidates)
+    decision = await to_thread(decide_with, decision_model, asked, ranked)
     decided = perf_counter()
     decision = complete_versions(decision, candidates, query)
     # Dopo una domanda non se ne fa un'altra se resta più probabile che non ci sia nulla.

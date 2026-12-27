@@ -36,13 +36,30 @@ def is_department(structure_name: str) -> bool:
 
 
 @cache
-def _said() -> re.Pattern:
-    """Tutti i modi di dire un dipartimento: sigla, nome esteso, corsi."""
+def _names() -> dict[str, str]:
+    """Ogni modo di dire un dipartimento, in minuscolo, con la sua sigla: la sigla stessa, il nome esteso, i corsi.
+
+    "Scienze della Formazione Primaria (SFP)" si dice anche senza la parentesi, o con le sole lettere tra parentesi.
+    """
     entries = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-    names = {name for key, entry in entries.items() for name in (key, entry["full_name"], *entry["courses"])}
-    return re.compile(r"\b(?:" + "|".join(re.escape(name) for name in sorted(names)) + r")(?!\w)", re.IGNORECASE)
+    return {form.lower(): key for key, entry in entries.items()
+            for name in (key, entry["full_name"], entry["full_name"].removeprefix("Dipartimento di "), *entry["courses"])
+            for form in (name, *re.split(r"\s*[()]", name)) if form}
 
 
-def names_a_department(text: str) -> bool:
-    """Se il testo nomina un dipartimento o un suo corso. Non dice quale, e "assistenza informatica" vale come nominato."""
-    return _said().search(text) is not None
+@cache
+def _said() -> re.Pattern:
+    # i nomi lunghi per primi: "Ingegneria Informatica" è del DIMES, non l'"Informatica" del DeMaCS
+    name = "(?:" + "|".join(re.escape(name) for name in sorted(_names(), key=len, reverse=True)) + r")(?!\w)"
+    # il nome di un esame non dice dove studia l'utente: "l'esame di Fisica", "gli esami di Fisica e Chimica"
+    exam = rf"\besam[ei](?: di)? {name}(?: e {name})*|\banalisi matematica\b"
+    return re.compile(rf"{exam}|\b(?P<department>{name})", re.IGNORECASE)
+
+
+def departments_in(text: str) -> list[str]:
+    """Le sigle dei dipartimenti nominati nel testo, anche solo con un loro corso: "studio chimica" vuol dire CTC.
+
+    Guarda le parole, non il senso: anche "assistenza informatica" vale come DeMaCS.
+    """
+    named = (said["department"] for said in _said().finditer(text))
+    return list(dict.fromkeys(_names()[name.lower()] for name in named if name))

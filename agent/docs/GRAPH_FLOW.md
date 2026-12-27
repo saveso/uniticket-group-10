@@ -119,6 +119,10 @@ choice between the candidates and two more options: `NONE` (no form fits) and `V
 Its probabilities add up to 1, so they already are the estimate. A choice takes at most `JEV_MAX_CANDIDATES`
 options (16), `NONE` and `VAGUE` included.
 
+On a form Jev reads only the short name of the office, such as "DIMES". When the request names one department, or one of its
+degree courses, [department.py](../app/decision/department.py) adds that short name to the request and gives the last 5
+places to the forms of that department that the search ranked lower.
+
 A fixed rule then takes the most likely hypotheses until they reach 80% together:
 
 - `PROPOSE`: only categories, at most 5.

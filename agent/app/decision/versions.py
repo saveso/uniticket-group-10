@@ -8,7 +8,7 @@ import re
 import unicodedata
 from dataclasses import replace
 
-from ..agents.departments import is_department, names_a_department
+from ..agents.departments import departments_in, is_department
 from ..client.api import TicketCategory
 from .rules import Decision
 
@@ -29,7 +29,7 @@ def complete_versions(decision: Decision, candidates: list[TicketCategory], quer
     richiesta non c'è un dipartimento né un corso, quindi quello mostrato l'ha scelto Jev e non l'utente.
     Gli altri moduli restano, anche se si supera MAX_OPTIONS: tra quelli tolti può esserci il modulo giusto.
     """
-    said = names_a_department(query)
+    said = bool(departments_in(query))
     # ogni modulo sta dove Jev ha messo la sua prima versione, con quelle aggiunte in fondo
     complete: dict[int, TicketCategory] = {}
     for category in decision.categories:

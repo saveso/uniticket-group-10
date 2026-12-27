@@ -20,10 +20,10 @@ class FirstCandidateModel(DecisionModel):
 
     def __init__(self, max_candidates=16):
         self.max_candidates = max_candidates
-        self.received = []
+        self.asked, self.received = "", []
 
     def estimate(self, query, candidates):
-        self.received = candidates
+        self.asked, self.received = query, candidates
         if not candidates:
             return Estimate(no_match=1.0)
         return Estimate(categories=[(candidates[0], 1.0)])

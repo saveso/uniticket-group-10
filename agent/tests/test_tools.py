@@ -47,10 +47,10 @@ def set_field_graph():
     return workflow.compile()
 
 
-def run_find(graph, found, excluded=None, history=()):
+def run_find(graph, found, excluded=None, history=(), query="certificato di laurea"):
     client = AsyncMock(spec=UniTicketAPI)
     client.search_ticket_categories.return_value = found
-    args = {"query": "certificato di laurea"}
+    args = {"query": query}
     if excluded is not None:
         args["excluded_category_ids"] = excluded
     call = {"name": "find_ticket_categories", "args": args, "id": "call-1", "type": "tool_call"}
@@ -229,6 +229,17 @@ def test_the_search_results_go_to_the_decision_model_in_their_order(find_graph, 
     assert decision == {"action": "PROPOSE", "categories": [
         {"id": 2, "name": "Certificato di laurea", "description": "", "structure_id": 1, "structure_name": ""},
     ]}
+
+
+def test_the_department_of_the_course_is_told_to_the_decision_model_not_to_the_search(find_graph, fake_decision_model):
+    found = [make_category(i, structure_name="DiBEST") for i in range(1, 17)] + [make_category(20, structure_name="CTC")]
+
+    _, client = run_find(find_graph, found, query="certificato di laurea, chimica")
+
+    client.search_ticket_categories.assert_awaited_once_with("certificato di laurea, chimica", excluded_category_ids=None)
+    assert fake_decision_model.asked == "certificato di laurea, chimica (CTC)"
+    # il suo modulo era il diciassettesimo, dopo l'ultimo posto
+    assert 20 in [category.id for category in fake_decision_model.received]
 
 
 def test_the_excluded_categories_are_passed_to_the_search(find_graph):

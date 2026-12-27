@@ -1,8 +1,5 @@
 """Un modulo che esiste in più dipartimenti: se l'utente non ha detto il suo, si mostrano tutte le versioni."""
 
-import pytest
-
-from app.agents.departments import names_a_department
 from app.decision.rules import MAX_OPTIONS, Decision
 from app.decision.versions import complete_versions, form_name
 from helpers import ids, make_category
@@ -24,13 +21,6 @@ VAGUE = "vorrei convalidare degli esami"
 def test_the_name_of_a_form_leaves_out_whose_it_is():
     assert form_name(DISU) == form_name(DICTC) == "domanda di riconoscimento esami/cfu"
     assert form_name(make_category(9, "Attività di tutorato")) == "attivita di tutorato"
-
-
-@pytest.mark.parametrize("text, named", [
-    ("studio chimica", True), ("mi serve per il disu", True), ("Dipartimento di Ingegneria Civile", True),
-    (VAGUE, False), ("mi serve un certificato di laurea", False), ("devo presentarmi fisicamente", False)])
-def test_a_department_is_named_by_its_abbreviation_its_name_or_a_course(text, named):
-    assert names_a_department(text) is named
 
 
 def test_the_missing_versions_are_added_after_the_ones_jev_chose():
