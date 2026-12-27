@@ -102,6 +102,16 @@ def run(first, second, state, messages=TURN):
     return asyncio.run(CheckClaims().awrap_model_call(request, handler)), seen
 
 
+def test_a_claim_about_a_row_added_to_a_table_is_caught_too():
+    # la seconda riga non è nello schema: con i CFU mancanti il modulo risultava completo, e la frase falsa passava
+    schema = {"fields": [{**item(f"esami-0-{column}"), "table": "esami"} for column in ("nome", "cfu")]}
+    values = {"esami-0-nome": "Algoritmi", "esami-0-cfu": "6", "esami-1-nome": "Reti"}
+    call = {"name": "set_field", "args": {"field_id": "esami-1-cfu", "value": "9"}, "id": "c1"}
+    fixed = AIMessage("", tool_calls=[call])
+    response, seen = run(AIMessage("Ho inserito 9 CFU nella seconda riga."), fixed, {"form_schema": schema, "form_fields": values})
+    assert response.result[-1] is fixed and len(seen) == 2
+
+
 def test_the_model_is_told_once_and_its_new_answer_takes_the_place_of_the_claim():
     call = {"name": "set_field", "args": {"field_id": "nome", "value": "Mario Rossi"}, "id": "c1"}
     fixed = AIMessage("", tool_calls=[call])

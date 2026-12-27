@@ -340,7 +340,7 @@ class CheckClaims(AgentMiddleware):
             return response
         answer = response.result[-1]
         values = request.state.get("form_fields") or {}
-        missing = unbacked_claims(request.messages, answer, form_progress(schema, values))
+        missing = unbacked_claims(request.messages, answer, form_progress(with_rows(schema, values), values))
         if not missing:
             return response
         logger.warning("La risposta dice di aver usato %s senza chiamarli: glielo diciamo", missing)
