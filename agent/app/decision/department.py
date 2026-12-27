@@ -9,8 +9,8 @@ from dataclasses import replace
 
 from ..agents.departments import is_department
 from ..client.api import TicketCategory
-from .rules import Action, Decision, DecisionModel, decide_with
-from .versions import complete_versions
+from .rules import Action, Decision, DecisionModel, Hypothesis, decide_with
+from .versions import complete_versions, form_name
 
 # Quanti posti, tra i moduli che Jev valuta, vanno a quelli del dipartimento che la ricerca ha messo più in basso.
 RESERVED = 5
@@ -27,9 +27,11 @@ def decide_for(model: DecisionModel, query: str, candidates: list[TicketCategory
     asked = _with(query, department)
     decision = decide_with(model, asked, _own_within(candidates, department, model.max_candidates))
     decision = complete_versions(decision, candidates, asked)
-    if _only_forms(decision) and _is_of_another(decision.categories[0], department):
+    own = [category for category in decision.categories if _is_of(category, department)]
+    # con lo stesso titolo del primo è di sicuro la versione del suo dipartimento: non serve richiederlo al modello
+    if _starts_with_another(decision, department) and form_name(decision.categories[0]) not in map(form_name, own):
         return own_form(model, query, candidates, department) or decision
-    if not any(_is_of(category, department) for category in decision.categories):
+    if not own:
         return decision
     usable = [category for category in decision.categories if not _is_of_another(category, department)]
     return replace(decision, categories=usable)
@@ -50,19 +52,31 @@ def own_form(model: DecisionModel, query: str, candidates: list[TicketCategory],
     return Decision(Action.PROPOSE, decision.categories)
 
 
+def forms_of_others(decision: Decision, department: str) -> Decision | None:
+    """I moduli degli altri dipartimenti, da mostrare a chi nel suo non ha quello che cerca (dopo `decide_for`).
+
+    None se il suo ce l'ha, se non si sa ancora che cosa serve, o se c'è anche il modulo di un ufficio comune.
+    """
+    if not _starts_with_another(decision, department) or not all(is_department(c.structure_name) for c in decision.categories):
+        return None
+    return Decision(Action.PROPOSE, [category for category in decision.categories if not _is_of(category, department)])
+
+
 def depends_on_department(decision: Decision) -> bool:
     """Se si sa che cosa serve ma non per quale dipartimento: i moduli probabili sono solo di dipartimenti, e diversi."""
     structures = {category.structure_name for category in decision.categories}
-    return _only_forms(decision) and len(structures) > 1 and all(is_department(name) for name in structures)
+    only_forms = decision.action == Action.PROPOSE or decision.doubt is None
+    return only_forms and len(structures) > 1 and all(is_department(name) for name in structures)
+
+
+def _starts_with_another(decision: Decision, department: str) -> bool:
+    """Se si sa che cosa serve ma il primo modulo è di un altro dipartimento, anche con il dubbio che nessuno vada bene."""
+    clear = decision.action == Action.PROPOSE or not decision.no_match_likely and decision.doubt != Hypothesis.NEEDS_INFO
+    return clear and bool(decision.categories) and _is_of_another(decision.categories[0], department)
 
 
 def _with(query: str, department: str) -> str:
     return f"{query} ({department})"
-
-
-def _only_forms(decision: Decision) -> bool:
-    """Se le ipotesi probabili sono solo moduli, anche quando sono troppi per proporli."""
-    return decision.action == Action.PROPOSE or decision.too_many
 
 
 def _own_within(candidates: list[TicketCategory], department: str, limit: int) -> list[TicketCategory]:

@@ -87,8 +87,8 @@ class Decision:
     categories: list[TicketCategory] = field(default_factory=list)
     # In una domanda (ASK): l'ipotesi più probabile è che nessuna categoria vada bene.
     no_match_likely: bool = False
-    # In una domanda (ASK): le ipotesi probabili sono solo categorie, ma più di quante se ne possono proporre.
-    too_many: bool = False
+    # In una domanda (ASK): il dubbio tra le ipotesi probabili; None se sono solo categorie, ma troppe per proporle.
+    doubt: Hypothesis | None = None
 
 
 def decide(estimate: Estimate) -> Decision:
@@ -100,8 +100,9 @@ def decide(estimate: Estimate) -> Decision:
     only_categories = len(categories) == len(likely)
     if categories and only_categories and len(categories) <= MAX_OPTIONS:
         return Decision(Action.PROPOSE, categories)
-    return Decision(Action.ASK, categories[:MAX_OPTIONS], no_match_likely=likely[:1] == [Hypothesis.NO_MATCH],
-                    too_many=bool(categories) and only_categories)
+    # se l'utente ha detto troppo poco, che nessuna vada bene non si può ancora sapere
+    doubt = next((doubt for doubt in (Hypothesis.NEEDS_INFO, Hypothesis.NO_MATCH) if doubt in likely), None)
+    return Decision(Action.ASK, categories[:MAX_OPTIONS], no_match_likely=likely[:1] == [Hypothesis.NO_MATCH], doubt=doubt)
 
 
 def stop_asking(decision: Decision, asked: int) -> Decision:
@@ -126,7 +127,7 @@ def decide_with(model: DecisionModel, query: str, candidates: list[TicketCategor
         estimate = model.estimate(query, sent)
     except Exception:  # qualunque modello e qualunque guasto: la conversazione non deve cadere
         logger.exception("Il modello di decisione non ha dato una stima: si chiede all'utente")
-        return Decision(Action.ASK, sent[:MAX_OPTIONS])
+        return Decision(Action.ASK, sent[:MAX_OPTIONS], doubt=Hypothesis.NEEDS_INFO)
     # senza il testo della richiesta, che può avere dati dell'utente
     logger.info("Stima su %d moduli: %s", len(sent), shares(estimate))
     return decide(estimate)

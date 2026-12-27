@@ -3,7 +3,8 @@
 import pytest
 
 from app.decision import Decision, Estimate
-from app.decision.department import decide_for, depends_on_department
+from app.decision.department import decide_for, depends_on_department, forms_of_others
+from app.decision.rules import Hypothesis
 from helpers import FirstCandidateModel, ids, make_category
 
 OTHERS = [make_category(i, structure_name="DiBEST") for i in range(1, 15)]
@@ -17,17 +18,17 @@ OFFICE = make_category(319, "Certificato Uso Estero", structure_id=3, structure_
 
 
 class Shares(FirstCandidateModel):
-    """Modello finto: a ogni domanda usa le quote seguenti, per ID, e dà quello che resta a "nessuna va bene"."""
+    """Modello finto: a ogni domanda usa le quote seguenti, per ID, e dà quello che resta a "nessuna va bene" (o a `rest`)."""
 
-    def __init__(self, *answers, max_candidates=14):
+    def __init__(self, *answers, max_candidates=14, rest="no_match"):
         super().__init__(max_candidates=max_candidates)
-        self.answers, self.calls = list(answers), []
+        self.answers, self.calls, self.rest = list(answers), [], rest
 
     def estimate(self, query, candidates):
         self.calls.append((query, ids(candidates)))
         shares = self.answers[min(len(self.calls), len(self.answers)) - 1]
         categories = [(category, shares.get(category.id, 0)) for category in candidates]
-        return Estimate(categories=categories, no_match=1 - sum(share for _, share in categories))
+        return Estimate(categories=categories, **{self.rest: 1 - sum(share for _, share in categories)})
 
 
 def test_the_model_is_told_the_department_and_reads_its_forms():
@@ -94,31 +95,61 @@ def test_a_form_of_another_department_stays_if_the_users_has_none():
     assert len(model.calls) == 1
 
 
-def test_a_request_that_is_not_clear_is_not_decided_by_the_department():
-    model = Shares({316: 0.4, 310: 0.2})
+def test_the_form_of_the_department_is_found_even_with_the_doubt_that_none_fits():
+    model = Shares({316: 0.37, 310: 0.31}, {338: 0.76})
+
+    assert decide_for(model, QUERY, [DIBEST, CTC, DEMACS], "DeMaCS") == Decision("PROPOSE", [DEMACS])
+
+
+@pytest.mark.parametrize("shares, rest", [
+    ({316: 0.3, 310: 0.1}, "no_match"),  # è più probabile che non vada bene nessuno
+    ({316: 0.6}, "needs_info"),
+])
+def test_a_request_that_is_not_clear_is_not_decided_by_the_department(shares, rest):
+    model = Shares(shares, rest=rest)
 
     decision = decide_for(model, QUERY, [DIBEST, CTC, DEMACS], "DeMaCS")
 
     assert (decision.action, len(model.calls)) == ("ASK", 1)
+    assert forms_of_others(decision, "DeMaCS") is None
+
+
+BADGE = make_category(302, "Richiesta Badge", structure_id=1, structure_name="DeMaCS")
+
+
+@pytest.mark.parametrize("decision, others", [
+    (Decision("PROPOSE", [DIBEST]), [DIBEST]),
+    # il modulo del suo dipartimento che non c'entra non si mostra
+    (Decision("ASK", [DIBEST, CTC, BADGE], doubt=Hypothesis.NO_MATCH), [DIBEST, CTC]),
+    (Decision("PROPOSE", [DEMACS]), None),
+    # quello di un ufficio comune va bene anche per lui
+    (Decision("PROPOSE", [DIBEST, OFFICE]), None),
+    (Decision("ASK"), None),
+])
+def test_who_has_no_form_in_the_department_sees_the_ones_of_the_others(decision, others):
+    assert forms_of_others(decision, "DeMaCS") == (others and Decision("PROPOSE", others))
 
 
 def test_the_version_added_by_the_code_counts_as_a_form_of_the_department():
     forms = [make_category(i, f"Riconoscimento esami - {name}", structure_id=i, structure_name=name)
              for i, name in enumerate(["DiSU", "DiScAG", "DFSSN"], start=1)]
 
-    decision = decide_for(Shares({1: 0.4, 2: 0.3}), "riconoscimento esami, farmacia", forms, "DFSSN")
+    model = Shares({1: 0.5, 2: 0.4})
 
-    assert (decision.action, ids(decision.categories)) == ("ASK", [3])
+    assert decide_for(model, "riconoscimento esami, farmacia", forms, "DFSSN") == Decision("PROPOSE", [forms[2]])
+    # ha lo stesso titolo: non serve chiedere di nuovo al modello
+    assert len(model.calls) == 1
 
 
 @pytest.mark.parametrize("decision, depends", [
     (Decision("PROPOSE", [DEMACS, DIBEST]), True),
-    (Decision("ASK", [DEMACS, DIBEST], too_many=True), True),
+    (Decision("ASK", [DEMACS, DIBEST]), True),  # troppi per proporli
     (Decision("PROPOSE", [DIBEST]), False),
     # il modulo di un ufficio comune può essere quello giusto per tutti
     (Decision("PROPOSE", [DEMACS, DIBEST, OFFICE]), False),
     # non si sa ancora che cosa serve: il dipartimento non basterebbe
-    (Decision("ASK", [DEMACS, DIBEST]), False),
+    (Decision("ASK", [DEMACS, DIBEST], doubt=Hypothesis.NEEDS_INFO), False),
+    (Decision("ASK", [DEMACS, DIBEST], doubt=Hypothesis.NO_MATCH), False),
     (Decision("NO_MATCH"), False),
 ])
 def test_the_department_matters_when_only_departments_have_the_service(decision, depends):

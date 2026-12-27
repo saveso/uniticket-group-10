@@ -14,7 +14,7 @@ from ..agents.departments import departments_in
 from ..client.context import ConversationContext
 from ..conversation import department_asked, questions_asked
 from ..decision import Action, Decision, stop_asking
-from ..decision.department import decide_for, depends_on_department, own_form
+from ..decision.department import decide_for, depends_on_department, forms_of_others, own_form
 from ..decision.jev import jev
 from .shared import SHARED_TOOLS, hand_off
 
@@ -93,6 +93,9 @@ async def find_ticket_categories(
             decision, about_department = Decision(Action.ASK), {"ask_department": True}
             if department:
                 about_department["department_without_form"] = department
+    if len(said) == 1 and (others := forms_of_others(decision, said[0])):
+        # Le card restano, perché può servirgli proprio quella di un altro, ma il modello deve sapere che la sua non c'è.
+        decision, about_department = others, {"department_without_form": said[0]}
     logger.info("Ricerca: %d moduli in %.2f s, decisione in %.2f s: %s %s%s", len(candidates), searched - started,
                 perf_counter() - searched, decision.action, [category.id for category in decision.categories],
                 "".join(f" {name}" for name in about_department))

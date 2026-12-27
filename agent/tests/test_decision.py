@@ -74,11 +74,11 @@ def test_only_no_match_means_no_match():
 def test_a_doubt_between_a_category_and_no_match_is_asked():
     decision = decide(Estimate(categories=[(ESSE3, 0.5)], no_match=0.5))
 
-    assert decision == Decision("ASK", [ESSE3])
+    assert decision == Decision("ASK", [ESSE3], doubt=Hypothesis.NO_MATCH)
 
 
 def test_a_vague_request_is_asked_without_categories():
-    assert decide(Estimate(needs_info=1.0)) == Decision("ASK")
+    assert decide(Estimate(needs_info=1.0)) == Decision("ASK", doubt=Hypothesis.NEEDS_INFO)
 
 
 def test_an_empty_estimate_is_asked_and_not_proposed():
@@ -92,11 +92,18 @@ def test_too_many_likely_categories_are_asked_with_the_first_five():
 
     assert decision.action == "ASK"
     assert ids(decision.categories) == [1, 2, 3, 4, 5]
-    assert decision.too_many
+    assert decision.doubt is None
 
 
-def test_a_question_with_another_likely_hypothesis_is_not_for_too_many_categories():
-    assert not decide(Estimate(categories=[(ESSE3, 0.6)], needs_info=0.4)).too_many
+@pytest.mark.parametrize("share, no_match, needs_info, doubt", [
+    (0.6, 0.4, 0, Hypothesis.NO_MATCH), (0.6, 0, 0.4, Hypothesis.NEEDS_INFO),
+    # finché l'utente ha detto troppo poco non si può sapere se nessuna va bene
+    (0.45, 0.3, 0.25, Hypothesis.NEEDS_INFO),
+])
+def test_a_question_says_which_doubt_there_is(share, no_match, needs_info, doubt):
+    decision = decide(Estimate(categories=[(ESSE3, share)], no_match=no_match, needs_info=needs_info))
+
+    assert (decision.action, decision.doubt) == ("ASK", doubt)
 
 
 def test_a_decision_model_must_implement_estimate():
@@ -140,6 +147,8 @@ def test_a_model_that_fails_makes_the_agent_ask_about_the_first_five_candidates(
 
     assert decision.action == "ASK"
     assert ids(decision.categories) == [1, 2, 3, 4, 5]
+    # non ha scelto nessuno: non sono i moduli giusti di quei dipartimenti
+    assert decision.doubt == Hypothesis.NEEDS_INFO
 
 
 def test_a_model_that_fails_is_logged(caplog):

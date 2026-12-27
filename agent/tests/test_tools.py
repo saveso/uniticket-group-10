@@ -835,12 +835,14 @@ class ByDepartment(FirstCandidateModel):
     """Modello finto: riconosce i certificati; se tra questi c'è quello del dipartimento detto è sicuro, se no è indeciso."""
 
     times = 0
+    none_fits = 0.0
 
     def estimate(self, query, candidates):
         self.asked, self.times = query, self.times + 1
         forms = [category for category in candidates if "ertificat" in category.name]
         forms = [category for category in forms if f"({category.structure_name})" in query] or forms
-        return Estimate(categories=[(category, 1 / len(forms)) for category in forms], no_match=0 if forms else 1)
+        none_fits = self.none_fits if forms else 1
+        return Estimate(categories=[(category, (1 - none_fits) / len(forms)) for category in forms], no_match=none_fits)
 
 
 CERTIFICATES = [make_category(316, "Certificato di Iscrizione", structure_id=1, structure_name="DiBEST"),
@@ -917,6 +919,17 @@ def test_the_user_is_told_once_that_the_department_has_no_form(find_graph, by_de
     assert (again["action"], shown(again)) == ("PROPOSE", [id for id in (316, 310, 309) if id not in options.get("excluded", [])])
 
 
+@pytest.mark.parametrize("found, none_fits", [(CERTIFICATES, 0.25), (CERTIFICATES[:1], 0)])
+def test_with_the_forms_of_the_others_the_model_is_told_that_the_department_has_none(find_graph, by_department, found, none_fits):
+    by_department.none_fits = none_fits  # il dubbio che nessuno vada bene, oppure un modulo solo
+
+    result, _ = run_find(find_graph, found, query="certificato di laurea, giurisprudenza")
+
+    assert (result["action"], result["department_without_form"]) == ("PROPOSE", "DiScAG")
+    assert shown(result) == [category.id for category in found if "ertificat" in category.name]
+    assert "ask_department" not in result
+
+
 def test_another_form_of_the_department_is_not_shown_for_the_one_it_lacks(find_graph, by_department):
     badge = make_category(302, "Richiesta Badge", structure_id=4, structure_name="DiCES")
 
@@ -932,7 +945,8 @@ def test_who_names_two_departments_is_not_asked_which_one(find_graph, by_departm
 
     result, _ = run_find(find_graph, CERTIFICATES, query=query)
 
-    assert shown(result) == [316, 310, 309]
+    assert (result["action"], shown(result)) == ("PROPOSE", [316, 310, 309])
+    assert "department_without_form" not in result
     assert by_department.asked == query
 
 
