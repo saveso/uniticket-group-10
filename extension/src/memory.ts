@@ -37,23 +37,28 @@ export const KEYS: Record<string, string> = {
 const MAX_VALUE = 300;
 export const RETENTION = 365 * 24 * 60 * 60 * 1000;
 const EMPTY: SavedMemory = { enabled: false, asked: false, values: {}, usedAt: 0 };
+// di chi non si riconosce: spenta, e l'assistente non chiede di accenderla perché non saprebbe di chi è
+const NOBODY: SavedMemory = { ...EMPTY, asked: true };
 
 type Answer = { status: number; body: object };
 
 export function createMemory(
   storage: MemoryStorage,
-  owner: () => Promise<string>,
+  owner: () => Promise<string | null>,
   now: () => number,
 ) {
   /** Le memorie di tutti: quelle non usate da un anno si cancellano qui, anche se la persona non torna più. */
   const read = async () => {
-    const all = (await storage.load()) ?? {};
-    const kept = Object.entries(all).filter(([, saved]) => now() - saved.usedAt < RETENTION);
-    return { mine: await owner(), all: Object.fromEntries(kept) as Memories };
+    const saved = Object.entries((await storage.load()) ?? {});
+    const all: Memories = Object.fromEntries(
+      saved.filter(([, { usedAt }]) => now() - usedAt < RETENTION),
+    );
+    const mine = await owner();
+    return { mine, all, memory: mine === null ? NOBODY : (all[mine] ?? EMPTY) };
   };
-  const write = async (change: (memory: SavedMemory) => Partial<SavedMemory>) => {
-    const { mine, all } = await read();
-    const memory = all[mine] ?? EMPTY;
+  const write = async (change: (memory: SavedMemory) => Partial<SavedMemory>): Promise<Answer> => {
+    const { mine, all, memory } = await read();
+    if (mine === null) return { status: 503, body: { detail: "Non riesco a leggere chi sei." } };
     const changed = { ...memory, ...change(memory), usedAt: now() };
     await storage.save({ ...all, [mine]: changed });
     return shown(changed);
@@ -74,16 +79,14 @@ export function createMemory(
     // il codice fiscale lo ha già controllato l'agente, l'unico che chiede di ricordare un dato
     if (typeof key !== "string" || !Object.hasOwn(KEYS, key) || !text || text.length > MAX_VALUE)
       return { status: 400, body: { detail: "Dato non valido." } };
-    const { mine, all } = await read();
-    if (!all[mine]?.enabled) return { status: 409, body: { detail: "La memoria è spenta." } };
+    if (!(await read()).memory.enabled) return { status: 409, body: { detail: "La memoria è spenta." } };
     return write(({ values }) => ({ values: { ...values, [key]: text } }));
   };
 
   return {
     /** Quello che l'agente sa della memoria. Mandare un messaggio conta come usarla. */
     async context() {
-      const { mine, all } = await read();
-      const { enabled, asked, values } = all[mine] ?? EMPTY;
+      const { enabled, asked, values } = (await read()).memory;
       if (enabled) await write(() => ({}));
       return { enabled, asked, values: enabled ? values : {} };
     },
@@ -91,10 +94,7 @@ export function createMemory(
     /** Risponde al widget come /api/assistant/memory/: `path` è quello che viene dopo. */
     async answer(path: string, method: string, body: string): Promise<Answer> {
       const data = body ? JSON.parse(body) : {};
-      if (path === "" && method === "GET") {
-        const { mine, all } = await read();
-        return shown(all[mine] ?? EMPTY);
-      }
+      if (path === "" && method === "GET") return shown((await read()).memory);
       if (path === "" && method === "POST")
         return write(({ values }) => ({
           enabled: data.enabled === true,

@@ -179,3 +179,26 @@ test("a question of the agent gets its answer from the page, also when the page 
   await new Promise((done) => setTimeout(done));
   assert.match(JSON.parse(broken.state.sent[1].body).error, /Dashboard/);
 });
+
+test("who is not recognised gets answers, but nothing is saved or shown again", async () => {
+  // la pagina dell'utente è arrivata senza i suoi dati, per esempio quella di accesso
+  const nobody = { first_name: "", last_name: "", email: "" };
+  const ada = setUp();
+  await ada.request("/api/assistant/thread/new/", { method: "POST" });
+  const { saved } = ada.state;
+  const { state, request } = setUp({ saved, user: nobody });
+  const memory = (init) => request("/api/assistant/memory/", init);
+
+  assert.equal(await current(request), null);
+  const id = (await (await request("/api/assistant/thread/new/", { method: "POST" })).json()).thread_id;
+  const body = JSON.stringify({ threadId: id, messages: [] });
+  assert.equal((await request("/api/assistant", { method: "POST", body })).status, 200);
+  // la domanda sulla memoria non si fa: non si potrebbe salvare la risposta
+  assert.deepEqual(JSON.parse(state.sent[0].body).user.memory, { enabled: false, asked: true, values: {} });
+  assert.equal((await memory({ method: "POST", body: '{"enabled": true}' })).status, 503);
+  assert.deepEqual(await (await memory()).json(), { enabled: false, asked: true, values: [] });
+  assert.equal(state.memories, null);
+  assert.equal(await current(request), null);
+  // la conversazione salvata di un'altra persona resta sua
+  assert.deepEqual(state.saved, saved);
+});

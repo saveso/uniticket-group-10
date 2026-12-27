@@ -24,7 +24,7 @@ export async function toBase64(file: Blob): Promise<string> {
 }
 
 /** Il file tenuto da parte, solo se è di questa persona e di questa conversazione. */
-export function fileOf(saved: SavedFile | null, owner: string, thread?: string): File | null {
+export function fileOf(saved: SavedFile | null, owner: string | null, thread?: string): File | null {
   if (!saved || saved.owner !== owner || saved.thread !== thread) return null;
   const bytes = Uint8Array.from(atob(saved.content), (char) => char.charCodeAt(0));
   return new File([bytes], saved.name, { type: saved.type });

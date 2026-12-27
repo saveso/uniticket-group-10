@@ -27,9 +27,12 @@ export interface Backend {
   now?: () => number;
 }
 
-/** Di chi sono i dati tenuti nel browser. */
-export const ownerOf = ({ first_name, last_name, email }: PageUser) =>
-  [first_name, last_name, email].join("|");
+/**
+ * Di chi sono i dati tenuti nel browser; null se la pagina dell'utente non dice chi è, per esempio perché al suo posto è
+ * arrivata quella di accesso. Senza un proprietario non si salva e non si rilegge niente: potrebbe essere di un altro.
+ */
+export const ownerOf = ({ first_name, last_name, email }: PageUser): string | null =>
+  first_name || last_name || email ? [first_name, last_name, email].join("|") : null;
 
 // come CONVERSATION_DAYS dell'agente, che dopo 30 giorni senza uso cancella la conversazione
 export const THREAD_LIFE = 30 * 24 * 60 * 60 * 1000;
@@ -69,7 +72,10 @@ export function createBackend({
   now = Date.now,
 }: Backend): typeof fetch {
   const owner = async () => ownerOf(await user());
-  const use = async (id: string) => saveThread({ id, owner: await owner(), usedAt: now() });
+  const use = async (id: string) => {
+    const mine = await owner();
+    if (mine !== null) await saveThread({ id, owner: mine, usedAt: now() });
+  };
   const memory = createMemory(memories, owner, now);
 
   return async (input, init) => {

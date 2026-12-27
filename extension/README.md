@@ -128,7 +128,8 @@ le richieste aperte a tutti, che uniTicket non mette negli elenchi.
 - Il file dell'ultimo documento mandato resta nella memoria di Chrome finché il browser è aperto, per poterlo allegare al
   modulo: vale solo per quella persona e quella conversazione.
 - Nel browser restano il numero dell'ultima conversazione, per riprenderla entro 30 giorni, e il catalogo. Sono legati a nome
-  ed email: chi entra dopo con un altro utente non li vede.
+  ed email: chi entra dopo con un altro utente non li vede. Se la pagina Account non dice chi è l'utente, la chat risponde ma non
+  si salva niente, nemmeno la memoria.
 
 ## Limiti
 

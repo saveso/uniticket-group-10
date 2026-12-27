@@ -26,24 +26,33 @@ async function load<T>(key: string): Promise<T | null> {
   return ((await chrome.storage.local.get(key))[key] as T | undefined) ?? null;
 }
 
-/** Fa una cosa una volta sola per pagina; se non riesce, la volta dopo riprova. */
-function once<T>(work: () => Promise<T>): () => Promise<T> {
+/** Fa una cosa una volta sola per pagina; se non riesce, o il risultato non è `good`, la volta dopo riprova. */
+function once<T>(work: () => Promise<T>, good: (value: T) => boolean = () => true): () => Promise<T> {
   let result: Promise<T> | null = null;
   return () => {
-    result ??= work().catch((error: unknown) => {
-      result = null;
-      throw error;
-    });
+    result ??= work().then(
+      (value) => {
+        if (!good(value)) result = null;
+        return value;
+      },
+      (error: unknown) => {
+        result = null;
+        throw error;
+      },
+    );
     return result;
   };
 }
 
 function start(account: string) {
-  const user = once<PageUser>(async () => {
-    const response = await get(account);
-    if (!response.ok) throw new Error(`Pagina dell'utente non disponibile: ${response.status}`);
-    return readUser(parse(await response.text()));
-  });
+  const user = once<PageUser>(
+    async () => {
+      const response = await get(account);
+      if (!response.ok) throw new Error(`Pagina dell'utente non disponibile: ${response.status}`);
+      return readUser(parse(await response.text()));
+    },
+    (found) => ownerOf(found) !== null,
+  );
 
   const catalog = once<Category[]>(async () => {
     const owner = ownerOf(await user());
@@ -53,8 +62,10 @@ function start(account: string) {
     if (!newTicket) throw new Error("Manca il link per una nuova richiesta");
     const { categories, complete } = await readCatalog(newTicket, get, parse);
     if (!categories.length) throw new Error("Il catalogo è vuoto");
-    const fresh: SavedCatalog = { owner, readAt: Date.now(), categories };
-    if (complete) await chrome.storage.local.set({ [CATALOG]: fresh });
+    if (complete && owner !== null) {
+      const fresh: SavedCatalog = { owner, readAt: Date.now(), categories };
+      await chrome.storage.local.set({ [CATALOG]: fresh });
+    }
     return categories;
   });
 
@@ -85,7 +96,8 @@ function start(account: string) {
       // prima si toglie quello di prima: se questo non ci sta (oltre i 7 MB circa) non deve restare l'altro
       await chrome.storage.session.remove(FILE);
       const thread = await load<SavedThread>(THREAD);
-      if (!thread) return;
+      // se non si riconosce chi è, la conversazione salvata può essere di un altro
+      if (!thread || thread.owner !== ownerOf(await user())) return;
       const { name, type } = file;
       const saved: SavedFile = {
         owner: thread.owner,
