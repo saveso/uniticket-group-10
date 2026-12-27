@@ -239,5 +239,4 @@ chmod +x .githooks/commit-msg .githooks/pre-commit
 ## CI
 
 A ogni push su `main` e a ogni pull request GitHub esegue `.github/workflows/ci.yml`: i test dell'agente, il controllo dello
-stile e i test del widget, la costruzione delle immagini e i test di uniTicket. I test dell'estensione non sono compresi:
-si lanciano in locale (vedi [Test](#test)).
+stile e i test del widget, il controllo dei tipi e i test dell'estensione, la costruzione delle immagini e i test di uniTicket.

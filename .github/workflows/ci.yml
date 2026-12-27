@@ -30,10 +30,16 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: widget/package-lock.json
+          cache-dependency-path: |
+            widget/package-lock.json
+            extension/package-lock.json
       - name: Run widget lint and tests
         working-directory: widget
         run: npm ci && npm run lint && npm test
+      # the extension is built from the widget's code: it needs the packages installed by the step above
+      - name: Run extension type check and tests
+        working-directory: extension
+        run: npm ci && npm run type-check && npm test
 
       - name: Build Docker image
         run: docker compose build
