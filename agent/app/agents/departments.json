@@ -1,31 +1,37 @@
 {
   "CTC": {
     "full_name": "Dipartimento di Chimica e Tecnologie Chimiche",
-    "courses": ["Chimica"]
+    "courses": ["Chimica", "Chemistry"]
   },
   "DeMaCS": {
     "full_name": "Dipartimento di Matematica e Informatica",
-    "courses": ["Informatica", "Matematica", "Artificial Intelligence and Computer Science", "Scienze della Formazione Primaria (SFP)"]
+    "courses": ["Informatica", "Matematica", "Artificial Intelligence and Computer Science", "Scienze della Formazione Primaria (SFP)", "Mathematics"],
+    "also_called": ["Formazione Primaria"]
   },
   "DESF": {
     "full_name": "Dipartimento di Economia, Statistica e Finanza \"Giovanni Anania\"",
-    "courses": ["Economia", "Economia e Commercio", "Finance and Insurance", "Statistica per Data Science", "Statistica per l'Azienda", "Data Science per le Strategie Aziendali", "Statistica e Informatica per le Decisioni e le Analisi di Mercato"]
+    "courses": ["Economia", "Economia e Commercio", "Finance and Insurance", "Statistica per Data Science", "Statistica per l'Azienda", "Data Science per le Strategie Aziendali", "Statistica e Informatica per le Decisioni e le Analisi di Mercato"],
+    "also_called": ["Statistica"]
   },
   "DFSSN": {
     "full_name": "Dipartimento di Farmacia e Scienze della Salute e della Nutrizione",
-    "courses": ["Farmacia", "Chimica e Tecnologia Farmaceutiche (CTF)", "Medicina e Chirurgia TD", "Scienza della Nutrizione", "Informazione Scientifica sul Farmaco e sui Prodotti per la Salute", "Infermieristica", "Fisioterapia"]
+    "courses": ["Farmacia", "Chimica e Tecnologia Farmaceutiche (CTF)", "Medicina e Chirurgia TD", "Scienza della Nutrizione", "Informazione Scientifica sul Farmaco e sui Prodotti per la Salute", "Infermieristica", "Fisioterapia", "Informazione Scientifica del Farmaco e delle Tecnologie per la Salute"],
+    "also_called": ["Medicina e Chirurgia", "Medicina", "Scienze della Nutrizione", "Informazione Scientifica del Farmaco"]
   },
   "DIAm": {
     "full_name": "Dipartimento di Ingegneria dell'Ambiente",
-    "courses": ["Ingegneria per l'Ambiente e la Sicurezza del Territorio", "Ingegneria per l'Ambiente e il Territorio", "Ingegneria Ambientale e Chimica", "Tecnologie del Mare e della Navigazione"]
+    "courses": ["Ingegneria per l'Ambiente e la Sicurezza del Territorio", "Ingegneria per l'Ambiente e il Territorio", "Ingegneria Ambientale e Chimica", "Tecnologie del Mare e della Navigazione"],
+    "also_called": ["Ingegneria Ambientale", "Ingegneria per l'Ambiente", "Tecnologie del Mare"]
   },
   "DiBEST": {
     "full_name": "Dipartimento di Biologia, Ecologia e Scienze della Terra",
-    "courses": ["Biologia", "Scienze e Tecnologie Biologiche", "Scienze Geologiche", "Scienze Naturali e Ambientali", "Biotecnologie per la Salute", "Health Biotechnology", "Biodiversità e Sistemi Naturali", "Conservazione e Restauro dei Beni Culturali", "Scienze e Tecnologie per le Attività Motorie e Sportive"]
+    "courses": ["Biologia", "Scienze e Tecnologie Biologiche", "Scienze Geologiche", "Scienze Naturali e Ambientali", "Biotecnologie per la Salute", "Health Biotechnology", "Biodiversità e Sistemi Naturali", "Conservazione e Restauro dei Beni Culturali", "Scienze e Tecnologie per le Attività Motorie e Sportive", "Biodiversità e Conservazione dei Sistemi Naturali", "Scienze e Tecniche del Benessere e dello Sport"],
+    "also_called": ["Scienze Motorie", "Scienze Naturali", "Geologia", "Biotecnologie", "Restauro"]
   },
   "DiCES": {
     "full_name": "Dipartimento di Culture, Educazione e Società",
-    "courses": ["Scienze dell'Educazione", "Scienze Pedagogiche", "Media Education", "Archeologia", "Gestione e Conservazione dei Documenti Digitali", "Intelligence e Analisi del Rischio", "Mediazione Linguistica", "Lingue per la Comunicazione Internazionale"]
+    "courses": ["Scienze dell'Educazione", "Scienze Pedagogiche", "Media Education", "Archeologia", "Gestione e Conservazione dei Documenti Digitali", "Intelligence e Analisi del Rischio", "Mediazione Linguistica", "Lingue per la Comunicazione Internazionale", "Scienze e Tecniche Psicologiche", "Digital Humanities"],
+    "also_called": ["Psicologia"]
   },
   "DIMEG": {
     "full_name": "Dipartimento di Ingegneria Meccanica, Energetica e Gestionale",
@@ -37,22 +43,26 @@
   },
   "DInCi": {
     "full_name": "Dipartimento di Ingegneria Civile",
-    "courses": ["Ingegneria Civile", "Ingegneria Edile-Architettura"]
+    "courses": ["Ingegneria Civile", "Ingegneria Edile-Architettura", "Civil Engineering for Infrastructural Regeneration"],
+    "also_called": ["Ingegneria Edile"]
   },
   "DiScAG": {
     "full_name": "Dipartimento di Scienze Aziendali e Giuridiche",
-    "courses": ["Economia Aziendale", "Economia Aziendale e Management", "Scienze Turistiche", "Valorizzazione dei Sistemi Turistico Culturali", "Giurisprudenza", "Servizi Giuridici per l'Innovazione Digitale"]
+    "courses": ["Economia Aziendale", "Economia Aziendale e Management", "Scienze Turistiche", "Valorizzazione dei Sistemi Turistico Culturali", "Giurisprudenza", "Servizi Giuridici per l'Innovazione Digitale", "Scienze del Turismo e dei Servizi Turistici", "Progettazione, Innovazione e Gestione delle Destinazioni Turistiche"],
+    "also_called": ["Scienze del Turismo"]
   },
   "DiSPeS": {
     "full_name": "Dipartimento di Scienze Politiche e Sociali",
-    "courses": ["Scienze Politiche", "Scienze dell'Amministrazione", "Scienze delle Pubbliche Amministrazioni", "Scienze della Politica e Istituzioni Internazionali", "Servizio Sociale", "Scienze delle Politiche e dei Servizi Sociali", "Media e Società Digitale", "Scritture, Immagini, Media Digitali", "Cooperazione, Sviluppo, Ecologia"]
+    "courses": ["Scienze Politiche", "Scienze dell'Amministrazione", "Scienze delle Pubbliche Amministrazioni", "Scienze della Politica e Istituzioni Internazionali", "Servizio Sociale", "Scienze delle Politiche e dei Servizi Sociali", "Media e Società Digitale", "Scritture, Immagini, Media Digitali", "Cooperazione, Sviluppo, Ecologia", "Sociologia, Cooperazione e Sviluppo"],
+    "also_called": ["Sociologia"]
   },
   "DiSU": {
     "full_name": "Dipartimento di Studi Umanistici",
-    "courses": ["Lettere e Beni Culturali", "Lettere", "Filosofia e Storia", "Lingue e Culture Moderne", "Comunicazione e DAMS", "Filologia Moderna", "Lingue e Letterature Moderne", "Scienze dell'Antichità", "Scienze Filosofiche", "Scienze Storiche", "Comunicazione e Tecnologie dell'Informazione"]
+    "courses": ["Lettere e Beni Culturali", "Lettere", "Filosofia e Storia", "Lingue e Culture Moderne", "Comunicazione e DAMS", "Filologia Moderna", "Lingue e Letterature Moderne", "Scienze dell'Antichità", "Scienze Filosofiche", "Scienze Storiche", "Comunicazione e Tecnologie dell'Informazione", "DAMS e Storia dell'Arte", "Linguaggi della Comunicazione e dello Spettacolo"],
+    "also_called": ["Filosofia", "DAMS"]
   },
   "Fisica": {
     "full_name": "Dipartimento di Fisica",
-    "courses": ["Fisica"]
+    "courses": ["Fisica", "Physics"]
   }
 }

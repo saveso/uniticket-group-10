@@ -3,7 +3,9 @@
 Più della metà delle categorie è di un solo dipartimento: a chi chiede "un certificato di laurea" senza
 dire dove studia non si può dare per buona quella del DiBEST. Con l'elenco nel prompt l'assistente
 riconosce il dipartimento di una categoria e quello dei corsi che l'utente nomina ("faccio giurisprudenza"
-vuol dire DiScAG), e chiede quale dipartimento gli serve. `departments.json` è curato a mano.
+vuol dire DiScAG), e chiede quale dipartimento gli serve. `departments.json` è curato a mano: `also_called` sono i nomi
+che si usano a voce ("medicina"), solo se sono di un dipartimento solo ("lingue" no) e non sono anche il tema di un
+convegno ("artificial intelligence" no). Servono al codice, nei prompt non vanno.
 """
 
 import json
@@ -37,13 +39,14 @@ def is_department(structure_name: str) -> bool:
 
 @cache
 def _names() -> dict[str, str]:
-    """Ogni modo di dire un dipartimento, in minuscolo, con la sua sigla: la sigla stessa, il nome esteso, i corsi.
+    """Ogni modo di dire un dipartimento, in minuscolo, con la sua sigla: la sigla stessa, il nome esteso, i corsi anche a voce.
 
     "Scienze della Formazione Primaria (SFP)" si dice anche senza la parentesi, o con le sole lettere tra parentesi.
     """
     entries = json.loads(DATA_FILE.read_text(encoding="utf-8"))
     return {form.lower(): key for key, entry in entries.items()
-            for name in (key, entry["full_name"], entry["full_name"].removeprefix("Dipartimento di "), *entry["courses"])
+            for name in (key, entry["full_name"], entry["full_name"].removeprefix("Dipartimento di "), *entry["courses"],
+                         *entry.get("also_called", []))
             for form in (name, *re.split(r"\s*[()]", name)) if form}
 
 
@@ -61,5 +64,6 @@ def departments_in(text: str) -> list[str]:
 
     Guarda le parole, non il senso: anche "assistenza informatica" vale come DeMaCS.
     """
-    named = (said["department"] for said in _said().finditer(text))
+    # iPhone e Mac scrivono "dell’educazione", con l'apostrofo curvo
+    named = (said["department"] for said in _said().finditer(text.replace("’", "'")))
     return list(dict.fromkeys(_names()[name.lower()] for name in named if name))

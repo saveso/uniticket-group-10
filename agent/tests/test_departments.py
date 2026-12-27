@@ -1,8 +1,10 @@
 """I dipartimenti: l'elenco nei prompt, e quelli che il codice riconosce in una richiesta."""
 
+import json
+
 import pytest
 
-from app.agents.departments import department_list, departments_in
+from app.agents.departments import DATA_FILE, department_list, departments_in
 from app.agents.form_filler import FORM_FILLER_SYSTEM_PROMPT
 from app.agents.triage import TRIAGE_SYSTEM_PROMPT
 
@@ -34,6 +36,24 @@ def test_the_form_filler_knows_the_abbreviations_but_not_the_courses():
     # il nome di un esame non è il corso dell'utente
     ("convalida dell'esame di Chimica", []), ("ho l'esame di Analisi Matematica", []),
     ("riconoscimento degli esami di Fisica e Chimica, studio lettere", ["DiSU"]),
-    ("vorrei convalidare degli esami", []), ("devo presentarmi fisicamente", [])])
+    ("vorrei convalidare degli esami", []), ("devo presentarmi fisicamente", []),
+    # a "che corso fai?" si risponde con il nome che si usa a voce
+    ("faccio medicina", ["DFSSN"]), ("psicologia", ["DiCES"]), ("sono di scienze motorie", ["DiBEST"]),
+    # "lingue" è di due dipartimenti, "artificial intelligence" è anche il tema di un convegno
+    ("faccio lingue", []), ("missione per la Conference on Artificial Intelligence", []),
+    # l'apostrofo curvo di iPhone e Mac
+    ("studio scienze dell’educazione", ["DiCES"])])
 def test_a_department_is_named_by_its_abbreviation_its_name_or_a_course(text, named):
     assert departments_in(text) == named
+
+
+def test_every_name_belongs_to_one_department():
+    entries = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+    names = [name.lower() for entry in entries.values() for name in (*entry["courses"], *entry.get("also_called", []))]
+
+    assert len(names) == len(set(names))
+
+
+def test_the_names_used_in_speech_are_not_in_the_prompt():
+    assert "Scienze e Tecniche Psicologiche" in department_list()
+    assert "Psicologia" not in department_list()
