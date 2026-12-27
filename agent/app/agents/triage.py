@@ -171,4 +171,5 @@ def create_triage_graph(model: BaseChatModel, output_guard: OutputGuard):
     workflow.add_conditional_edges("assistant", tools_condition)
     workflow.add_conditional_edges("tools", after_tools)
     workflow.add_edge("propose", "tools")
-    return workflow.compile()
+    # la conversazione la salva il grafo principale: i passi interni non li rilegge nessuno
+    return workflow.compile(checkpointer=False)

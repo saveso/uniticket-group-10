@@ -1,12 +1,17 @@
 import asyncio
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.graph import START, MessagesState, StateGraph
 
-from app import main
+from app import graph, main
+from app.client.api import UniTicketAPI
+from app.client.context import ConversationContext, UserContext
 from app.conversations import DAY, open_store, retention_days, shown_messages
+from app.guardrail.output import OutputGuard
 
 
 def call(name, call_id, **args):
@@ -132,3 +137,29 @@ def test_the_messages_of_a_saved_conversation_are_read_again(monkeypatch):
         {"id": "u1", "role": "user", "text": "ciao"},
         {"id": "a1", "role": "assistant", "parts": [{"type": "text", "text": "Ciao Mario!"}]},
     ]}
+
+
+class FakeModel(GenericFakeChatModel):
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+
+@pytest.mark.parametrize("category_id", [None, 7])
+def test_only_the_conversation_is_saved_and_not_the_inner_steps_of_the_agents(tmp_path, monkeypatch, category_id):
+    # i passi interni non li rilegge nessuno, ed erano due terzi del file
+    monkeypatch.setattr(graph, "llm", FakeModel(messages=iter([AIMessage(content="Dimmi cosa ti serve.")])))
+    monkeypatch.setenv("INPUT_GUARD", "off")
+    monkeypatch.setattr(graph.get_form_schema, "coroutine", AsyncMock(return_value={"name": "Badge", "fields": []}))
+    user = UserContext(first_name="Ada", last_name="Rossi", email="ada@example.com", is_employee=False, identifier=1)
+
+    async def run():
+        async with open_store(str(tmp_path / "conversazioni.sqlite")) as store:
+            chat = graph.create_graph(checkpointer=store.checkpointer, output_guard=OutputGuard.from_mode(None, "off"))
+            config = {"configurable": {"thread_id": "t"}}
+            await chat.ainvoke({"messages": [HumanMessage(content="ciao", id="u1")]}, config, context=ConversationContext(
+                uniticket=AsyncMock(spec=UniTicketAPI), user=user, category_id=category_id))
+            assert (await chat.aget_state(config)).values["messages"][-1].text == "Dimmi cosa ti serve."
+            async with store.conn.execute("SELECT DISTINCT checkpoint_ns FROM checkpoints") as cursor:
+                return [row[0] for row in await cursor.fetchall()]
+
+    assert asyncio.run(run()) == [""]

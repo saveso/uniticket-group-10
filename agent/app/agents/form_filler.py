@@ -371,4 +371,5 @@ def create_form_filler_agent(model: BaseChatModel, output_guard: OutputGuard):
         # rispondere.
         middleware=[ReadRequests(), HandOffOnce(), CheckAnswer(output_guard), HideStopped(), ShowProgress(),
                     CheckClaims(), AnswerWithText(not output_guard.block), HidePersonalData()],
+        checkpointer=False,  # la conversazione la salva il grafo principale: i passi interni non li rilegge nessuno
     ).with_config(recursion_limit=2 * MAX_MODEL_CALLS)
