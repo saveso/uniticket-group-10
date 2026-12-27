@@ -13,7 +13,7 @@ from app.agents.answer import ALREADY_SAID
 from app.agents.form_filler import ShowProgress
 from app.client.api import FieldValidationError, FormValidationResult
 from app.client.context import MemoryContext, UserContext
-from app.forms.progress import describe, form_progress, status_text
+from app.forms.progress import describe, email_note, form_progress, status_text
 
 
 def item(id, type="text", required=True, **extra):
@@ -191,3 +191,37 @@ def test_only_a_bare_street_in_memory_is_completed(remembered, proposed):
     memory = MemoryContext(enabled=True, asked=True, values={
         "cellulare": "347 1234567", "struttura_di_afferenza": "Dipartimento di Fisica", "indirizzo": remembered})
     assert (WHOLE in memory_part(memory)) is proposed
+
+
+def email_field(label, type="email"):
+    return {"fields": [item("nome"), item("posta", type, label=label)]}
+
+
+@pytest.mark.parametrize("label, asks", [
+    # le etichette dei moduli veri
+    ("Per favore, inserisci il tuo indirizzo email istituzionale", True), ("Indirizzo di posta elettronica istituzionale", True),
+    ("e-mail Unical", True), ("Indirizzo email istituzionale (indicata in Eligo):", True),
+    # un'altra email, di altri o la casella di cui si parla
+    ("E-mail", False), ("Email Personale", False), ("Indirizzo email istituzionale del responsabile della struttura:", False),
+    ("Indirizzo mail @unical di cui si chiede il reset", False), ("E-mail docente referente", False),
+])
+def test_only_a_field_that_asks_for_the_institutional_email_says_that_the_user_has_one(label, asks):
+    assert bool(email_note(email_field(label), {}, "ada@studenti.unical.it")) is asks
+
+
+@pytest.mark.parametrize("email, institutional", [
+    ("ada.rossi@unical.it", True), ("Ada@Dimes.UniCal.it", True), ("ada@example.com", False), ("ada@finta-unical.it", False),
+    ("ada@unical.it.example.com", False), ("", False),
+])
+def test_an_email_is_institutional_only_in_the_domain_of_the_university(email, institutional):
+    assert bool(email_note(email_field("Email istituzionale"), {}, email)) is institutional
+
+
+def test_the_model_is_told_until_the_field_is_written_and_never_reads_the_address():
+    ada = UserContext(first_name="Ada", last_name="Rossi", email="ada@studenti.unical.it", identifier=1, is_employee=False)
+    schema = email_field("Email istituzionale")
+    before = run({"form_schema": schema, "form_fields": {}}, None, user=ada)[-1]
+    assert "{{EMAIL}}, is their institutional address" in before and "- posta | Email istituzionale" in before
+    assert "ada@" not in before
+    after = run({"form_schema": schema, "form_fields": {"posta": "ada@studenti.unical.it"}}, None, user=ada)[-1]
+    assert "institutional address" not in after

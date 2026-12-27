@@ -110,6 +110,30 @@ def words(text: str) -> set[str]:
     return set(re.findall(r"[a-z]+", plain.casefold()))
 
 
+# I campi che chiedono l'email istituzionale di chi scrive. Un "@unical" può essere la casella da attivare o da resettare.
+INSTITUTIONAL_EMAIL = re.compile(r"(?=.*(e-?mail|posta elettronica))(?=.*(istituzionale|(?<!@)\bunical\b))"
+                                 r"(?!.*(responsabile|referente|docente|direttore|tutor|delegat))", re.IGNORECASE)
+UNICAL_ADDRESS = re.compile(r"[^@\s]+@([\w-]+\.)*unical\.it", re.IGNORECASE)
+
+
+def email_note(schema: dict[str, Any], values: dict[str, Any], email: str) -> str:
+    """Dice che l'email del profilo è quella istituzionale, se un campo ancora vuoto la chiede.
+
+    Il modello legge {{EMAIL}} e non il dominio, quindi la chiedeva all'utente. Si dice solo qui: detto in ogni modulo, in
+    quelli con i "recapiti personali" non scriveva più l'email nemmeno nel campo "E-mail".
+    """
+    if not UNICAL_ADDRESS.fullmatch(email.strip()):
+        return ""
+    fields = [item for item in schema.get("fields") or [] if item.get("type") in ("email", "text")
+              and INSTITUTIONAL_EMAIL.match(" ".join(str(item.get("label") or "").split()))
+              and is_empty(values.get(item["id"]))]
+    if not fields:
+        return ""
+    return ("The user's email in #Current user#, {{EMAIL}}, is their institutional address. These fields ask for it, so write it "
+            "there with set_field and do not ask the user for it, unless they want another address:\n"
+            + "\n".join(describe(item) for item in fields))
+
+
 def document_note(document: dict | None, first_name: str, last_name: str) -> str:
     """Se nel documento non c'è il nome dell'utente: da solo il modello a volte non nota che è di un'altra persona.
 

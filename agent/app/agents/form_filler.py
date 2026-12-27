@@ -13,7 +13,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemM
 
 from ..client.context import ConversationContext
 from ..forms.memory import memory_note, memory_now, remembered_in_turn
-from ..forms.progress import document_note, form_progress, status_text
+from ..forms.progress import document_note, email_note, form_progress, status_text
 from ..privacy import PersonalData, written_by_agent
 from ..guardrail.node import HideStopped
 from ..guardrail.output import CheckAnswer, OutputGuard
@@ -220,8 +220,9 @@ class ShowProgress(AgentMiddleware):
         memory = memory_note(schema, values, user.model_copy(update={"memory": memory_now(user.memory, request.messages)}),
                              remembered_in_turn(request.messages), personal.hide_alone) if user else ""
         whose = document_note(request.state.get("document"), user.first_name, user.last_name) if user else ""
+        email = email_note(schema, values, user.email) if user else ""
         already = ALREADY_SAID if said_something(request.messages) else ""
-        note = SystemMessage(content="\n\n".join(part for part in (status, whose, memory, already) if part))
+        note = SystemMessage(content="\n\n".join(part for part in (status, email, whose, memory, already) if part))
         return await handler(request.override(messages=[*request.messages, note]))
 
     @staticmethod
