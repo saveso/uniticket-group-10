@@ -47,25 +47,34 @@ export function openRow(fieldId: string, root: ParentNode): boolean {
   return true;
 }
 
+/** Li scrive uniTicket in ogni modulo e l'agente li conosce dallo schema: si mandano solo se l'utente li cambia. */
+const WRITTEN_BY_UNITICKET = ["ticket_subject", "ticket_description"];
+
 /**
- * I valori del modulo con le righe che le tabelle hanno adesso nella pagina. Togliendo una riga uniTicket ricrea quelle
- * sotto, vuote e con un altro numero, senza avvisare: i valori ricordati non valgono più.
+ * I valori del modulo come sono adesso nella pagina. Quelli ricordati non bastano: il calendario di uniTicket scrive la
+ * data senza avvisare, una richiesta copiata da un'altra arriva già compilata, e togliendo una riga di una tabella
+ * uniTicket ricrea quelle sotto, vuote e con un altro numero.
  */
-export function withCurrentRows(
+export function currentValues(
   fields: Record<string, unknown>,
   root: ParentNode | null,
 ): Record<string, unknown> {
-  const tables = root ? [...rowCounters(root).keys()] : [];
-  if (!root || !tables.length) return fields;
+  if (!root) return fields;
+  const tables = [...rowCounters(root).keys()];
   const current = Object.fromEntries(
     Object.entries(fields).filter(([name]) => !cellOf(name, tables)),
   );
   for (const el of root.querySelectorAll<Control>("input, textarea, select")) {
-    if (!el.name || !cellOf(el.name, tables)) continue;
+    // solo i campi del modulo, che Django chiama id_…: uniTicket ne aggiunge altri, come il pulsante di conferma
+    if (!el.name || !el.id.startsWith("id_") || el.type === "hidden") continue;
     if (el instanceof HTMLInputElement && el.type === "radio" && !el.checked) continue;
     const value = readFieldValue(el, root);
-    if (value !== "" && value !== false && !(Array.isArray(value) && !value.length))
-      current[el.name] = value;
+    const unsaid =
+      value === "" ||
+      value === false ||
+      (Array.isArray(value) && !value.length) ||
+      WRITTEN_BY_UNITICKET.includes(el.name);
+    if (!unsaid || el.name in current) current[el.name] = value;
   }
   return current;
 }

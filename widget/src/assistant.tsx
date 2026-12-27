@@ -6,7 +6,7 @@ import { HttpAgent } from "@ag-ui/client";
 import { createI18n, I18nContext, useI18n } from "./i18n";
 import { createDjangoFetch } from "./django/fetch";
 import { MemoryContext, memoryApi } from "./django/memory";
-import { withCurrentRows } from "./django/table-rows";
+import { currentValues } from "./django/table-rows";
 import { createThread, startThread, threadHistory } from "./django/thread";
 import {
   DocumentContext,
@@ -212,8 +212,9 @@ function ActiveAssistantSession({
         // STATE_SNAPSHOT: the form state is written into the request here, as it leaves.
         fetch: (input, init) => {
           const { category_id, form_fields } = formStateRef.current;
-          const page = document.getElementById("assistant-page-content");
-          const form = { category_id, form_fields: withCurrentRows(form_fields, page) };
+          // senza un modulo aperto nella pagina ci sono altri campi, come quelli per cercare tra le richieste
+          const page = category_id && document.getElementById("assistant-page-content");
+          const form = { category_id, form_fields: currentValues(form_fields, page || null) };
           return sendToAgent(request, input, init, form, attachedRef.current, (sent) => {
             sentFileRef.current = sent.file;
             sentFile?.save(sent.file).catch(() => {});
