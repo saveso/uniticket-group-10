@@ -44,6 +44,8 @@ FIELD_KEYS = (
 TWINS = {"dipartimento": "struttura_di_afferenza", "struttura_di_afferenza": "dipartimento"}
 # I pezzi dell'indirizzo che nei moduli hanno un campo loro, subito dopo quello dell'indirizzo.
 ADDRESS_PART = re.compile(r"cap|citt[aà]|(comune|provincia)( di residenza)?|via e numero civico|numero civico")
+# In un indirizzo dicono solo che pezzo è: "Rende, CAP 87036" non dice niente di più di "Rende 87036".
+ADDRESS_LABELS = {"cap", "città", "comune", "provincia", "residente", "residenza", "numero", "civico"}
 
 
 def memory_key(field: dict, value: str = "") -> str | None:
@@ -154,7 +156,7 @@ def whole_address(schema: dict | None, values: dict[str, Any] | None, said: str)
     def words(text: str) -> set[str]:
         return {word for word in re.findall(r"\w+", text.casefold()) if len(word) > 2 or word.isdigit()}
 
-    return whole if rest and words(said) < words(whole) else said
+    return whole if rest and words(said) - (ADDRESS_LABELS - words(whole)) < words(whole) else said
 
 
 def done_in_turn(messages: list[AnyMessage] | None, tool: str) -> list[dict]:

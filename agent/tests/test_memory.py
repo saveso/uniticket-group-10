@@ -64,6 +64,7 @@ def test_with_memory_on_a_value_is_remembered_cleaned_up():
     # dal modello vero: la via è un segnaposto, e una volta ha ricopiato solo quello che leggeva
     ("Cosenza, 87036, numero 14", "Contrada Vigne Vecchie, Cosenza, 87036, numero 14"),
     ("Contrada Vigne Vecchie", "Contrada Vigne Vecchie, Cosenza, 87036, numero 14"),
+    ("Cosenza (CS), CAP 87036", "Contrada Vigne Vecchie, Cosenza, 87036, numero 14"),  # dal vivo: "CAP" non è un altro indirizzo
     ("contrada Vigne Vecchie n. 14, 87036 Cosenza", "Contrada Vigne Vecchie, Cosenza, 87036, numero 14"),
     # un altro indirizzo, o uno che dice di più, resta quello dell'utente
     ("numero 14, Contrada Vigne Vecchie, 87036 Cosenza", "numero 14, Contrada Vigne Vecchie, 87036 Cosenza"),  # c'è tutto
