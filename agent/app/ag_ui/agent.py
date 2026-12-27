@@ -42,7 +42,8 @@ def from_client(state) -> dict:
 
     Il documento vale quanto un messaggio dell'utente: il guardrail lo giudica prima che lo legga il modello.
     """
-    kept = only_form_fields(state)
+    # senza valori il modulo è vuoto: quelli rimasti nella conversazione possono essere di un altro modulo
+    kept = {"form_fields": {}, **only_form_fields(state)}
     document = state.get("document") if isinstance(state, dict) else None
     if (isinstance(document, dict) and isinstance(document.get("name"), str) and isinstance(document.get("text"), str)
             and 0 < len(document["text"]) <= DOCUMENT_MAX_CHARS):

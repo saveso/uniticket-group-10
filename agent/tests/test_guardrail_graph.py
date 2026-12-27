@@ -424,6 +424,22 @@ def test_from_the_client_only_a_well_formed_document_is_kept(document, kept):
     assert "document_checked" not in state
 
 
+def test_every_form_has_only_the_values_of_its_own_page(monkeypatch):
+    agent, _, _ = make_agent(monkeypatch, ALLOWED)
+    turns = [(7, {"nota": "del primo modulo"}), (8, {"nota": "scritta a mano nel secondo"}), (9, None)]
+    messages, seen = [], []
+
+    async def conversation():
+        for category_id, values in turns:
+            messages.append(user("compila"))
+            await send(agent, messages, category_id=category_id, form_fields=values)
+            saved = await agent.graph.aget_state({"configurable": {"thread_id": "thread"}})
+            seen.append(saved.values["form_fields"])
+
+    asyncio.run(conversation())
+
+    assert seen == [{"nota": "del primo modulo"}, {"nota": "scritta a mano nel secondo"}, {}]
+
 
 def test_the_same_form_is_judged_once_and_again_only_when_it_changes(monkeypatch):
     # ogni giudizio è una chiamata a Jev: un modulo che non cambia non si rigiudica a ogni messaggio

@@ -129,11 +129,8 @@ async def synchronization_node(state: GraphState, runtime: Runtime[ConversationC
     if current_agent is None or category_id != previous_category_id or new_document:
         current_agent = "form_filler_agent"
 
-    # Passando a un altro modulo, i valori del precedente non valgono più.
-    same_form = previous_category_id in (None, category_id)
-    form_fields = (state.get("form_fields") or {}) if same_form else {}
-
-    values = initial_values | form_fields
+    # i valori della pagina sono sempre quelli del modulo aperto adesso: il widget li azzera quando ne apre un altro
+    values = initial_values | (state.get("form_fields") or {})
     return {
         "current_agent": current_agent,
         "category_id": category_id,

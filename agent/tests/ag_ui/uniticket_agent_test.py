@@ -191,7 +191,7 @@ class UniTicketAgentTest(unittest.IsolatedAsyncioTestCase):
             "current_agent": "form_filler_agent",
             "category_id": 99,
             "form_schema": {"fields": []},
-            "form_fields": {},
+            "form_fields": {"new_subject": "Valore nuovo"},
         },
     )
 
