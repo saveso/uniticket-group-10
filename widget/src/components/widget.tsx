@@ -47,7 +47,10 @@ export function Widget({
   const t = useI18n();
   const aui = useAui();
   useEffect(() => {
-    if (open) panel.current?.querySelector("textarea")?.focus();
+    // riaperta insieme alla pagina, la chat non toglie il cursore a chi sta già scrivendo nel modulo
+    const focused = document.activeElement;
+    if (open && (!focused || focused === document.body || focused === launcher.current))
+      panel.current?.querySelector("textarea")?.focus();
   }, [open]);
   useEffect(() => onOpenChange?.(open), [open, onOpenChange]);
   const close = () => {
