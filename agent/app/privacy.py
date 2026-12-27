@@ -121,6 +121,8 @@ class PersonalData:
         self.real = {name.casefold(): values[0] for name, values in profile.items()}
         # i dati riconosciuti dalla forma in questa richiesta: chi nasconde e chi rimette sono istanze diverse
         self.found: dict[str, str] = user.found if user is not None else {}
+        # condivisi anche i valori del modulo: chi scrive al browser legge lo state salvato, che può essere indietro di un passo
+        self.form_values: dict[str, Any] = user.form_values if user is not None else {}
         self.mine = {values[0].casefold(): f"{{{{{name}}}}}" for name, values in reversed(profile.items())}
         # quello che si riconosce ovunque, e i nomi da soli: "Rosa" o "Greco" possono essere anche altro
         everywhere = [(value, f"{{{{{name}}}}}") for name, values in profile.items() for value in values
@@ -136,7 +138,8 @@ class PersonalData:
             # copiato dall'agente in un altro campo resta nascosto anche lì
             if not isinstance(value, list):
                 self.exact.setdefault(" ".join(str(value).split()).casefold(), f"{{{{campo:{field_id}}}}}")
-            self.real[f"campo:{field_id}".casefold()] = value if isinstance(value, list) else str(value)
+            name = f"campo:{field_id}".casefold()
+            self.real[name] = self.form_values[name] = value if isinstance(value, list) else str(value)
             # un'email o un numero si riconoscono anche altrove; "Rende" come residenza no
             if not isinstance(value, list) and ("@" in str(value) or len(re.findall(r"\d", str(value))) >= 5):
                 everywhere.append((" ".join(str(value).split()), f"{{{{campo:{field_id}}}}}"))
@@ -263,7 +266,7 @@ class PersonalData:
 
     def _real(self, match: re.Match) -> Any:
         name = match.group(1).strip()
-        return self.real.get(name.casefold(), self.found.get(name.upper()))
+        return self.real.get(name.casefold(), self.found.get(name.upper(), self.form_values.get(name.casefold())))
 
     @staticmethod
     def _written(real: Any, otherwise: str) -> str:

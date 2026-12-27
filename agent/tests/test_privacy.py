@@ -414,3 +414,12 @@ def test_the_streamed_answer_has_the_real_values_even_if_a_placeholder_comes_in_
     assert "".join(event.delta for event in events[:end]) == \
         "La tua email è marta.greco@studenti.unical.it, il numero 3331112223. {"
     assert events[-1].delta == "0984"
+
+
+def test_the_answer_has_the_values_of_the_form_even_if_the_saved_state_is_late():
+    # chi manda il testo al browser rilegge lo state salvato, che può essere indietro di un passo: l'utente leggeva {{campo:...}}
+    user, other = (UserContext.model_validate(ADA.model_dump()) for _ in range(2))
+    browser = PersonalData(user, {})
+    PersonalData(user, {"telefono_cellulare": "3479998877"})
+    assert browser.show("Il numero è {{campo:telefono_cellulare}}.") == "Il numero è 3479998877."
+    assert PersonalData(other, {}).show("{{campo:telefono_cellulare}}") == "{{campo:telefono_cellulare}}"
