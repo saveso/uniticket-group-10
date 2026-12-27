@@ -238,6 +238,6 @@ chmod +x .githooks/commit-msg .githooks/pre-commit
 
 ## CI
 
-I workflow in `.github/workflows` vengono dal repository del team: `ci.yml` costruisce l'immagine di uniTicket e ne
-lancia i test a ogni push su `main`. In questo fork GitHub
-Actions non è attivo e i workflow non sono mai partiti: i test si lanciano in locale (vedi [Test](#test)).
+A ogni push su `main` e a ogni pull request GitHub esegue `.github/workflows/ci.yml`: i test dell'agente, il controllo dello
+stile e i test del widget, la costruzione delle immagini e i test di uniTicket. I test dell'estensione non sono compresi:
+si lanciano in locale (vedi [Test](#test)).

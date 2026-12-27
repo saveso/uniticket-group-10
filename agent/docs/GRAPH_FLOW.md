@@ -76,7 +76,8 @@ normal answer for one that reveals how the assistant works.
 - `off`: the answer is streamed as usual and the judge is not called.
 
 Separately, [SaferAgent](../app/ag_ui/agent.py) removes from the events what the widget does not use: the
-messages in the state, the model name and the results of every tool except `suggest_tickets` and `set_field`.
+messages in the state, the model name and the results of the tools, except those the widget shows or applies
+(`suggest_tickets`, `set_field`, `attach_document`, `remember` and `set_memory`).
 
 ## An answer to read
 
@@ -137,7 +138,8 @@ The user should need as few messages as possible, so the assistant asks for ever
 What is missing is computed by the code, not by the model. Before every model call `ShowProgress`:
 
 1. runs `form_progress()` in [progress.py](../app/forms/progress.py), which divides the empty required fields into data to
-   ask, declarations to confirm, and attachments and tables, which only the user can add on the page;
+   ask, declarations to confirm, and attachments, which the user adds on the page (except the document given in the chat).
+   The cells of a table are normal fields, with ids like `table-row-column` ([tables.py](../app/forms/tables.py));
 2. when there is nothing left to ask, has the form checked by uniTicket;
 3. adds the result at the end of the messages. The model reads it, but it does not stay in the history.
 

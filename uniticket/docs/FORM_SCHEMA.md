@@ -88,27 +88,12 @@ I test dello schema verificano la chiamata al vero serializer UniTicket, l'assen
 docker compose run --build --rm -T --no-deps uniticket python manage.py test chatbot_tests.test_form_schema chatbot_tests.test_form_schema_api --settings=ticket_events.test_settings --noinput
 ```
 
-## Tool dell'agente — SCRUM-97
+## Come lo usa l'agente
 
-```text
-L'agente ha bisogno dei campi di una categoria individuata
-→ get_form_schema(ticket_id), registrato in agent/app/tools/triage.py
-→ UniTicketClient.get_form_schema(ticket_id)
-→ GET /api/assistant/categories/{ticket_id}/form-schema/ con la sessione dell'utente
-→ endpoint esistente: permessi e costruzione dello schema
-→ FormSchema → JSON strutturato restituito al modello
-```
+A ogni messaggio, se l'utente ha un modulo aperto, il nodo `state_sync` del grafo ([graph.py](../../agent/app/graph.py)) legge lo schema con `UniTicketClient.get_form_schema()`, cioè `GET /api/assistant/categories/{category_id}/form-schema/` con la sessione dell'utente: i permessi li controlla l'endpoint. Lo schema va nello stato e l'agente che compila lo riceve insieme alla conversazione. Il modello non ha un tool per chiederlo.
 
-`ticket_id` è l'ID della TicketCategory. Il client e i tipi `FormSchema`/`FormField` sono in `agent/app/client/`: conservano campi, tipi, obbligatorietà, vincoli, scelte, valori iniziali e sotto-campi senza aggiungere validazioni dei valori compilati.
+Il client e i tipi `FormSchema`/`FormField` sono in `agent/app/client/`: conservano campi, tipi, obbligatorietà, vincoli, scelte, valori iniziali e sotto-campi senza aggiungere validazioni dei valori compilati.
 
-Il client rifiuta ID non interi positivi e risposte appartenenti a un'altra categoria. Il tool gestisce gli errori HTTP con `error` e `status`; restituisce `503` per problemi di connessione e `502` per JSON non valido. Non inventa un form vuoto in caso di errore.
+Il client rifiuta ID non interi positivi e risposte appartenenti a un'altra categoria. Se la lettura non riesce, al posto dello schema ci sono `error` e `status`: `503` per problemi di connessione, `502` per JSON non valido, altrimenti il codice dato da uniTicket. Non viene inventato un form vuoto.
 
-Il tool è disponibile al modello quando servono informazioni sui campi, anche prima di proporre una categoria. Il click sulla scheda mantiene soltanto l'apertura originale del modulo: non recupera lo schema. Non sono stati aggiunti prompt, middleware, guardrail, messaggi automatici o trasferimenti dello schema dal widget alla conversazione.
-
-I test essenziali sono in `agent/tests/test_form_schema.py`: client HTTP, sessione, risposta strutturata, ID invalidi, errori API, tool registrato e schede precedenti. Si eseguono con `make test-agent` e sono inclusi nella CI esistente. `make test-django` verifica l'endpoint e i permessi senza modelli esterni.
-
-Per isolare la prova del tool dalla ricerca, aprire una chat nuova su `http://localhost:8000` e chiedere, senza cliccare schede: «Ho già scelto la categoria 352, Richiesta di modifica dati anagrafici su ESSE3. Consulta lo schema e dimmi quali campi sono obbligatori e quali regole hanno». L'ID è un dato tecnico della prova, non un nuovo elemento mostrato nelle schede.
-
-Per vedere l'esecuzione tecnica: aprire gli strumenti sviluppatore del browser, scheda Rete, e la richiesta `/api/assistant`. Nella risposta/EventStream cercare `TOOL_CALL_START` con `toolCallName: get_form_schema`; il `TOOL_CALL_RESULT` con lo stesso `toolCallId` contiene solo `true`, perché il JSON dello schema non lo mandiamo al browser (per il JSON ci sono i test in `agent/tests/test_form_schema.py`). La GET all'endpoint parte dal client Python. Questo controllo non richiede di chiedere al modello di stampare il JSON in chat e non aggiunge guardrail.
-
-Verifica reale sulla versione finale: con una categoria già nota dal catalogo, Qwen ha scelto `get_form_schema(ticket_id=352)`; il tool ha chiamato il client e ricevuto lo schema del modulo 209. Il JSON completo è stato confrontato con una seconda lettura dell'endpoint ed è risultato uguale. Non è stata usata una chiamata al click né modificato il prompt. Nella prova libera precedente il piccolo modello locale aveva scelto una struttura errata nella ricerca: la selezione del servizio resta distinta dalla verifica del collegamento SCRUM-97.
+I test sono in `agent/tests/test_form_schema.py` e si eseguono con `make test-agent`; `make test-django` verifica l'endpoint e i permessi senza modelli esterni.
