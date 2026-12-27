@@ -102,6 +102,7 @@ export function Widget({
               aria-label={t("Nuova chat")}
               title={t("Nuova chat")}
               onClick={() => {
+                setSettings(false);
                 void aui.thread.cancelRun();
                 requestAnimationFrame(() => panel.current?.querySelector("textarea")?.focus());
               }}
