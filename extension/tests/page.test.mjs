@@ -65,9 +65,11 @@ test("values already typed in the page are the ones sent", () => {
   const doc = open();
   doc.getElementById("id_cellulare").value = "333";
   doc.getElementById("id_classi_0").checked = true;
+  doc.getElementById("id_esami-0-voto").value = "28";
   const field = Object.fromEntries(readOpenForm(doc).fields.map((item) => [item.id, item]));
   assert.equal(field.cellulare.initial_value, "333");
   assert.deepEqual(field.classi.initial_value, ["IV"]);
+  assert.equal(field.esami.fields[0].initial_value, "28");
 });
 
 test("only the page of a new request has an open form", () => {

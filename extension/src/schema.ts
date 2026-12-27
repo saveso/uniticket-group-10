@@ -146,10 +146,14 @@ function groupByName(controls: Control[]): Map<string, Control[]> {
   return groups;
 }
 
-/** Le colonne di una tabella, lette dalla prima riga. L'agente non la compila: le usa per dire all'utente cosa manca. */
+/**
+ * Le colonne di una tabella, con i valori della prima riga: l'agente compila quella (agent/app/forms/tables.py). Senza
+ * righe, le colonne si leggono dal modello nascosto con cui uniTicket ne aggiunge.
+ */
 function readTable(id: string, total: Control, cells: Control[], form: Element): FormField {
   const { label, block } = labelled(total, `id_${id}`, form);
-  const row = cells[0]?.name.slice(id.length + 1).split("-", 1)[0];
+  const rows = cells.map((cell) => cell.name.slice(id.length + 1).split("-", 1)[0]);
+  const row = rows.includes("0") ? "0" : rows[0];
   const prefix = `${id}-${row}-`;
   const columns = groupByName(cells.filter((cell) => cell.name.startsWith(prefix)));
   return {

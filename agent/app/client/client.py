@@ -6,6 +6,7 @@ import httpx
 
 from pydantic import TypeAdapter
 
+from ..forms.tables import with_first_rows
 from .api import FormSchema, FormValidationResult, Structure, TicketCategory, UniTicketAPI
 
 
@@ -79,7 +80,7 @@ class UniTicketClient(UniTicketAPI):
         schema = FormSchema.model_validate(response.json())
         if schema.category_id != ticket_id:
             raise ValueError("Lo schema ricevuto appartiene a una categoria diversa")
-        return schema
+        return with_first_rows(schema)
 
     async def validate_form(
         self,

@@ -14,6 +14,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemM
 from ..client.context import ConversationContext
 from ..forms.memory import memory_note, memory_now, remembered_in_turn
 from ..forms.progress import document_note, email_note, form_progress, status_text
+from ..forms.tables import table_note, with_row_counts
 from ..privacy import PersonalData, written_by_agent
 from ..guardrail.node import HideStopped
 from ..guardrail.output import CheckAnswer, OutputGuard
@@ -222,14 +223,14 @@ class ShowProgress(AgentMiddleware):
         whose = document_note(request.state.get("document"), user.first_name, user.last_name) if user else ""
         email = email_note(schema, values, user.email) if user else ""
         already = ALREADY_SAID if said_something(request.messages) else ""
-        note = SystemMessage(content="\n\n".join(part for part in (status, email, whose, memory, already) if part))
+        note = SystemMessage(content="\n\n".join(part for part in (status, table_note(schema), email, whose, memory, already) if part))
         return await handler(request.override(messages=[*request.messages, note]))
 
     @staticmethod
     async def problems(context: ConversationContext, schema: dict, values: dict) -> list[str] | None:
         """Gli errori che uniTicket trova nel modulo, oppure None se non ha potuto controllarlo."""
         try:
-            result = await context.uniticket.validate_form(context.category_id, values)
+            result = await context.uniticket.validate_form(context.category_id, with_row_counts(schema, values))
         except (httpx.HTTPError, ValueError):
             logger.warning("Il modulo %s non è stato validato", context.category_id, exc_info=True)
             return None

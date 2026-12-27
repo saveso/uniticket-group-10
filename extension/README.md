@@ -139,6 +139,8 @@ le richieste aperte a tutti, che uniTicket non mette negli elenchi.
 - Le richieste inviate si leggono dall'HTML in italiano: se uniTicket lo cambia, `src/tickets.ts` va aggiornato.
 - La memoria sta nel browser: su un altro computer non c'è, e chi usa lo stesso profilo di Chrome può leggerla dal disco.
 - Un file oltre i 7 MB circa si legge, ma dopo un cambio di pagina non si può più allegare da soli: lo sceglie l'utente.
+- Di una tabella obbligatoria l'assistente compila la prima riga, che nella pagina c'è già. Le righe in più e le tabelle facoltative
+  le compila l'utente.
 - Il controllo finale è fatto con i vincoli scritti nella pagina; uniTicket ricontrolla tutto all'invio.
 - L'ingresso dell'agente non ha un accesso: prima di metterlo su un server ne serve uno.
 - Se uniTicket cambia l'HTML dei moduli, `src/schema.ts` va aggiornato.

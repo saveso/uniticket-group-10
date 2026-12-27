@@ -7,6 +7,7 @@ moduli che l'utente può aprire.
 import re
 from typing import Any
 
+from ..forms.tables import with_first_rows
 from ..forms.values import field_value, is_empty
 from .api import (FieldValidationError, FormField, FormSchema, FormValidationResult, Structure, TicketCategory,
                   UniTicketAPI)
@@ -53,7 +54,8 @@ class PageClient(UniTicketAPI):
 
     def __init__(self, form: FormSchema | None = None, catalog: list[TicketCategory] | None = None,
                  search: PageSearch | None = None, questions: PageQuestions | None = None):
-        self._form, self._catalog, self._search = form, catalog, search or PageSearch()
+        self._form = with_first_rows(form) if form else None
+        self._catalog, self._search = catalog, search or PageSearch()
         self._questions = questions
 
     async def __aenter__(self):

@@ -27,6 +27,8 @@ class FormField(BaseModel):
     initial_value: JsonValue
     disabled: bool = False
     fields: list["FormField"] | None = None
+    # la tabella di cui il campo è nella prima riga (forms/tables.py)
+    first_row_of: str | None = None
 
 
 class FormSchema(BaseModel):

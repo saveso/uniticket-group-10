@@ -55,7 +55,7 @@ def memory_key(field: dict, value: str = "") -> str | None:
     "Cell / Tel / Email" un numero di telefono non è un'email.
     """
     text = " ".join(f"{field.get('label') or ''} {field.get('id') or ''}".lower().replace("_", " ").split())
-    if NOT_MINE.search(text):
+    if field.get("first_row_of") or NOT_MINE.search(text):  # le righe di una tabella sono spesso di altre persone
         return None
     if "struttura di appartenenza" in text and value.casefold().startswith("dipartimento"):
         return "dipartimento"

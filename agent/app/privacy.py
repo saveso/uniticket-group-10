@@ -42,7 +42,9 @@ PRIVATE_RESULTS = ("list_my_tickets", "get_my_ticket")
 
 
 def sensitive(field_id: str) -> bool:
-    return bool(SENSITIVE.search(" ".join(str(field_id).lower().replace("_", " ").split())))
+    text = " ".join(str(field_id).lower().replace("_", " ").split())
+    # nella riga di una tabella conta anche la colonna da sola: "sedi-0-indirizzo"
+    return bool(SENSITIVE.search(text) or SENSITIVE.search(re.sub(r"^.*-\d+-", "", text)))
 
 
 def only_placeholders(text: Any) -> bool:
