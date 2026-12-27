@@ -1,5 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AssistantRuntimeProvider, useLocalRuntime } from "@assistant-ui/react";
+import { PanelContent } from "../src/components/widget.tsx";
 import { memoryApi, readMemory } from "../src/django/memory.ts";
 import { readRememberResult, readSwitchResult } from "../src/components/tools/memory-tools.tsx";
 
@@ -74,4 +78,16 @@ test("the cards act only on a result that went well", () => {
     enabled: false,
   });
   assert.equal(readSwitchResult("non json"), null);
+});
+
+test("behind the settings the chat is hidden, not taken away: its cards would act again", () => {
+  const Panel = (props) => {
+    const runtime = useLocalRuntime({ run: async () => ({ content: [] }) });
+    return createElement(AssistantRuntimeProvider, { runtime }, createElement(PanelContent, props));
+  };
+  const drawn = (settings) => renderToStaticMarkup(createElement(Panel, { settings }));
+  assert.match(drawn(true), /class="assistant-settings"/);
+  assert.match(drawn(true), /class="assistant-thread" hidden=""/);
+  assert.doesNotMatch(drawn(false), /class="assistant-settings"|class="assistant-thread" hidden/);
+  assert.match(drawn(false), /class="assistant-thread"/);
 });

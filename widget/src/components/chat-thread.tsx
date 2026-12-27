@@ -17,10 +17,10 @@ const ABILITIES = [
 ] as const;
 
 /** Organizza la conversazione: benvenuto, messaggi, attesa, errori e composer. */
-export function ChatThread() {
+export function ChatThread({ hidden }: { hidden?: boolean }) {
   const t = useI18n();
   return (
-    <ThreadPrimitive.Root className="assistant-thread">
+    <ThreadPrimitive.Root className="assistant-thread" hidden={hidden}>
       <ThreadPrimitive.Viewport
         className="assistant-messages"
         role="log"

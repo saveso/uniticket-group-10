@@ -787,6 +787,7 @@
   }
 }
 
+.assistant-widget .assistant-thread[hidden],
 .assistant-widget .assistant-panel[hidden] {
   display: none;
 }

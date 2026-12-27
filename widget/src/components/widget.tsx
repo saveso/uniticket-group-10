@@ -6,6 +6,27 @@ import { useI18n } from "../i18n";
 import { ChatThread } from "./chat-thread";
 import { MemorySettings } from "./memory-settings";
 
+/**
+ * La chat o, al suo posto, le impostazioni. La chat viene solo nascosta: togliendola e rimettendola, le card
+ * rifarebbero quello che hanno già fatto, e tornerebbero valori, dati e allegati che l'utente ha cambiato o tolto.
+ */
+export function PanelContent({
+  settings,
+  memoryNote,
+  onCloseSettings,
+}: {
+  settings: boolean;
+  memoryNote?: string;
+  onCloseSettings: () => void;
+}) {
+  return (
+    <>
+      {settings && <MemorySettings note={memoryNote} onClose={onCloseSettings} />}
+      <ChatThread hidden={settings} />
+    </>
+  );
+}
+
 /** Mostra launcher e pannello ridimensionabile, gestendo apertura, focus e nuova chat. */
 export function Widget({
   initiallyOpen = false,
@@ -94,11 +115,11 @@ export function Widget({
             </button>
           </div>
         </header>
-        {settings ? (
-          <MemorySettings note={memoryNote} onClose={() => setSettings(false)} />
-        ) : (
-          <ChatThread />
-        )}
+        <PanelContent
+          settings={settings}
+          memoryNote={memoryNote}
+          onCloseSettings={() => setSettings(false)}
+        />
       </section>
       <button
         ref={launcher}
