@@ -887,6 +887,17 @@ def test_the_remembered_department_is_used_when_none_is_said(find_graph, by_depa
     assert by_department.asked == "certificato di laurea (DiSU)"
 
 
+def test_a_small_doubt_does_not_put_aside_the_remembered_department(find_graph, by_department, monkeypatch):
+    # come in una chat vera: "ha detto troppo poco" al 9% passava davanti al modulo giusto, e uscivano card a caso
+    first = Estimate(categories=list(zip(CERTIFICATES, [0.62, 0.15, 0.1])), needs_info=0.13)
+    with_department = by_department.estimate
+    monkeypatch.setattr(by_department, "estimate", lambda query, found: with_department(query, found) if "DiSU" in query else first)
+
+    result, _ = run_find(find_graph, CERTIFICATES, remembered=HISTORY)
+
+    assert (result["action"], shown(result), result["remembered_department"]) == ("PROPOSE", [309], "DiSU")
+
+
 def test_the_department_in_the_request_wins_over_the_remembered_one(find_graph, by_department):
     result, _ = run_find(find_graph, CERTIFICATES, query="certificato di laurea, chimica", remembered=HISTORY)
 

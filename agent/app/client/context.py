@@ -68,9 +68,11 @@ class UserContext(BaseModel):
         remembered = self.memory.values if self.memory else {}
         # se corso e dipartimento non vanno d'accordo non si sa quale vale: meglio chiederlo che cercare con uno a caso
         useful = SEARCH_MEMORY if len(self.departments) < 2 else [key for key in SEARCH_MEMORY if key not in DEPARTMENT_MEMORY]
-        return json.dumps({"is_employee": self.is_employee,
-                           "memory": {key: remembered[key] for key in useful if key in remembered}},
-                          ensure_ascii=False)
+        memory = {key: remembered[key] for key in useful if key in remembered}
+        if len(self.departments) == 1:
+            # dal solo corso il modello può sbagliare dipartimento: "Ingegneria Informatica (DeMaCS)"
+            memory["dipartimento"] = self.departments[0]
+        return json.dumps({"is_employee": self.is_employee, "memory": memory}, ensure_ascii=False)
 
     def as_context(self) -> str:
         """Il profilo per chi compila il modulo, con i segnaposto al posto dei dati che dicono chi è (privacy.py)."""

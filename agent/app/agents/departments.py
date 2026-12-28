@@ -65,5 +65,8 @@ def departments_in(text: str) -> list[str]:
     Guarda le parole, non il senso: anche "assistenza informatica" vale come DeMaCS.
     """
     # iPhone e Mac scrivono "dell’educazione", con l'apostrofo curvo
-    named = (said["department"] for said in _said().finditer(text.replace("’", "'")))
+    text = text.replace("’", "'")
+    # di "ing. informatica" si riconoscerebbe solo "informatica", che è del DeMaCS
+    text = re.sub(r"\bing\b\.?\s*", "ingegneria ", text, flags=re.IGNORECASE)
+    named = (said["department"] for said in _said().finditer(text))
     return list(dict.fromkeys(_names()[name.lower()] for name in named if name))

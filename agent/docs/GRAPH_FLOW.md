@@ -139,6 +139,9 @@ A fixed rule then takes the most likely hypotheses until they reach 80% together
 - `NO_MATCH`: only `NONE`.
 - `ASK`: everything else, and also when Jev does not answer. In that case it shows the first 5 search results.
 
+The versions of one form divide its share among them, so a `VAGUE` of 9% can come before most of them. When all the
+categories together reach 80% that is not a doubt: it is clear what the user needs, and only the department is missing.
+
 If `NONE` is still the most likely hypothesis after one question, `ASK` becomes `NO_MATCH`.
 
 ## Form filler
@@ -244,7 +247,8 @@ under `memory`, only when memory is on.
   profile does not give. `ShowProgress` lists them in the form status, and the model calls `remember` for those that
   are really the user's. With memory off and the user never asked, the same list reminds it to ask the question.
 - Like `set_field`, `remember` and `set_memory` only decide: the widget writes to Django, with the CSRF token. Triage
-  uses a remembered course or department instead of asking for the department. It can neither save nor delete these data:
+  uses a remembered course or department instead of asking for the department, and the code tells it which department the
+  course belongs to: from the name of the course alone the model got it wrong. It can neither save nor delete these data:
   asked to, it sends the user to the chat settings, and so does the form filler for deleting.
 
 ## The user's requests

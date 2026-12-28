@@ -89,6 +89,15 @@ def test_remembered_data_that_do_not_agree_are_not_used_to_search(remembered, us
     assert user.departments == departments
 
 
+def test_the_search_agent_is_told_the_department_of_the_remembered_course():
+    # con il solo corso il modello ha scritto "Ingegneria Informatica (DeMaCS)": lì c'è "Artificial Intelligence and..."
+    course = "LM INGEGNERIA INFORMATICA (CYBERSECURITY - ARTIFICIAL INTELLIGENCE E MACHINE LEARNING)"
+    user = UserContext(first_name="Ada", last_name="Rossi", email="ada@example.com", identifier=None, is_employee=False,
+                       memory=MemoryContext(enabled=True, values={"corso": course}))
+
+    assert json.loads(user.for_search())["memory"] == {"corso": course, "dipartimento": "DIMES"}
+
+
 def test_without_a_memory_the_search_context_is_still_valid():
     user = UserContext(first_name="Ada", last_name="Rossi", email="ada@example.com", identifier=None, is_employee=True)
     assert json.loads(user.for_search()) == {"is_employee": True, "memory": {}}

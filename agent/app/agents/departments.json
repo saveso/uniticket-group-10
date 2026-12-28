@@ -16,7 +16,7 @@
   "DFSSN": {
     "full_name": "Dipartimento di Farmacia e Scienze della Salute e della Nutrizione",
     "courses": ["Farmacia", "Chimica e Tecnologia Farmaceutiche (CTF)", "Medicina e Chirurgia TD", "Scienza della Nutrizione", "Informazione Scientifica sul Farmaco e sui Prodotti per la Salute", "Infermieristica", "Fisioterapia", "Informazione Scientifica del Farmaco e delle Tecnologie per la Salute"],
-    "also_called": ["Medicina e Chirurgia", "Medicina", "Scienze della Nutrizione", "Informazione Scientifica del Farmaco"]
+    "also_called": ["Chimica e Tecnologie Farmaceutiche", "Medicina e Chirurgia", "Medicina", "Scienze della Nutrizione", "Informazione Scientifica del Farmaco"]
   },
   "DIAm": {
     "full_name": "Dipartimento di Ingegneria dell'Ambiente",

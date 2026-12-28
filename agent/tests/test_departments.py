@@ -30,8 +30,11 @@ def test_the_form_filler_knows_the_abbreviations_but_not_the_courses():
     ("mi serve per il disu", ["DiSU"]), ("Dipartimento di Ingegneria Civile", ["DInCi"]), ("studio chimica", ["CTC"]),
     # vince il nome più lungo: l'"informatica" da sola è del DeMaCS
     ("certificato di laurea, Ingegneria Informatica", ["DIMES"]), ("studio informatica", ["DeMaCS"]),
+    # alcuni moduli scrivono "L2 Ing. Informatica"
+    ("L2 Ing. Informatica", ["DIMES"]), ("faccio ing chimica", ["DIMES"]), ("l'ing. Rossi", []),
     # il corso è scritto "Chimica e Tecnologia Farmaceutiche (CTF)"
     ("sono iscritta a CTF", ["DFSSN"]), ("Chimica e Tecnologia Farmaceutiche", ["DFSSN"]),
+    ("chimica e tecnologie farmaceutiche", ["DFSSN"]),
     ("passo da economia a giurisprudenza", ["DESF", "DiScAG"]),
     # il nome di un esame non è il corso dell'utente
     ("convalida dell'esame di Chimica", []), ("ho l'esame di Analisi Matematica", []),

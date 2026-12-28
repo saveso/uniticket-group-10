@@ -106,6 +106,15 @@ def test_a_question_says_which_doubt_there_is(share, no_match, needs_info, doubt
     assert (decision.action, decision.doubt) == ("ASK", doubt)
 
 
+def test_a_share_divided_among_many_versions_is_not_a_doubt():
+    # quote vere di "richiesta di un certificato": i moduli insieme arrivano al 90%, il 9% dice "ha detto troppo poco"
+    versions = [(make_category(i), share) for i, share in enumerate([0.62, 0.12, 0.05, 0.04, 0.04, 0.03], start=1)]
+
+    decision = decide(Estimate(categories=versions, no_match=0.01, needs_info=0.09))
+
+    assert (decision.action, ids(decision.categories), decision.doubt) == ("ASK", [1, 2], None)
+
+
 def test_a_decision_model_must_implement_estimate():
     class Incomplete(DecisionModel):
         max_candidates = 16

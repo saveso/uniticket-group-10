@@ -87,7 +87,7 @@ class Decision:
     categories: list[TicketCategory] = field(default_factory=list)
     # In una domanda (ASK): l'ipotesi più probabile è che nessuna categoria vada bene.
     no_match_likely: bool = False
-    # In una domanda (ASK): il dubbio tra le ipotesi probabili; None se sono solo categorie, ma troppe per proporle.
+    # In una domanda (ASK): il dubbio tra le ipotesi probabili; None se si sa che serve una categoria, ma non quale.
     doubt: Hypothesis | None = None
 
 
@@ -102,6 +102,9 @@ def decide(estimate: Estimate) -> Decision:
         return Decision(Action.PROPOSE, categories)
     # se l'utente ha detto troppo poco, che nessuna vada bene non si può ancora sapere
     doubt = next((doubt for doubt in (Hypothesis.NEEDS_INFO, Hypothesis.NO_MATCH) if doubt in likely), None)
+    # lo stesso modulo in otto dipartimenti si divide la quota: un 9% passa davanti a quasi tutti, ma non è un dubbio
+    if sum(share for _, share in estimate.categories) >= CONFIDENCE - TOLERANCE:
+        doubt = None
     return Decision(Action.ASK, categories[:MAX_OPTIONS], no_match_likely=likely[:1] == [Hypothesis.NO_MATCH], doubt=doubt)
 
 
