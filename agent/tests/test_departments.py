@@ -42,8 +42,10 @@ def test_the_form_filler_knows_the_abbreviations_but_not_the_courses():
     ("vorrei convalidare degli esami", []), ("devo presentarmi fisicamente", []),
     # a "che corso fai?" si risponde con il nome che si usa a voce
     ("faccio medicina", ["DFSSN"]), ("psicologia", ["DiCES"]), ("sono di scienze motorie", ["DiBEST"]),
+    ("certificato di laurea, Computer Science", ["DeMaCS"]),
     # "lingue" è di due dipartimenti, "artificial intelligence" è anche il tema di un convegno
     ("faccio lingue", []), ("missione per la Conference on Artificial Intelligence", []),
+    ("missione per la Conference on Computer Science, DIMES", ["DIMES"]),
     # l'apostrofo curvo di iPhone e Mac
     ("studio scienze dell’educazione", ["DiCES"])])
 def test_a_department_is_named_by_its_abbreviation_its_name_or_a_course(text, named):

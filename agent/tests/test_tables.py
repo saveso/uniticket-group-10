@@ -9,6 +9,7 @@ import pytest
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
+from app.agents.form_filler import FORM_FILLER_SYSTEM_PROMPT
 from app.client.api import FormSchema
 from app.client.client import UniTicketClient
 from app.client.context import MemoryContext, UserContext
@@ -121,6 +122,12 @@ def test_the_table_is_missing_until_its_row_is_written():
     assert ids(form_progress(schema, {}).to_ask) == [CELL]
     assert form_progress(schema, {CELL: "LAUREA"}).complete
     assert not form_progress(schema, {}).on_the_page
+
+
+def test_a_second_entry_is_a_new_row_and_not_another_request():
+    # il prompt diceva ancora "You cannot fill tables": il modello mandava l'utente a fare una seconda richiesta
+    assert "new row of this same request" in table_note(opened(CERTIFICATE))
+    assert "fill tables" not in FORM_FILLER_SYSTEM_PROMPT
 
 
 def test_only_a_form_with_a_table_says_how_to_fill_it():

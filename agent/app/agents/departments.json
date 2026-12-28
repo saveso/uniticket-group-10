@@ -6,7 +6,7 @@
   "DeMaCS": {
     "full_name": "Dipartimento di Matematica e Informatica",
     "courses": ["Informatica", "Matematica", "Artificial Intelligence and Computer Science", "Scienze della Formazione Primaria (SFP)", "Mathematics"],
-    "also_called": ["Formazione Primaria"]
+    "also_called": ["Formazione Primaria", "Computer Science"]
   },
   "DESF": {
     "full_name": "Dipartimento di Economia, Statistica e Finanza \"Giovanni Anania\"",

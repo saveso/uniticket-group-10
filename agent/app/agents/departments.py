@@ -4,8 +4,8 @@ Più della metà delle categorie è di un solo dipartimento: a chi chiede "un ce
 dire dove studia non si può dare per buona quella del DiBEST. Con l'elenco nel prompt l'assistente
 riconosce il dipartimento di una categoria e quello dei corsi che l'utente nomina ("faccio giurisprudenza"
 vuol dire DiScAG), e chiede quale dipartimento gli serve. `departments.json` è curato a mano: `also_called` sono i nomi
-che si usano a voce ("medicina"), solo se sono di un dipartimento solo ("lingue" no) e non sono anche il tema di un
-convegno ("artificial intelligence" no). Servono al codice, nei prompt non vanno.
+che si usano a voce ("medicina"), solo se sono di un dipartimento solo ("lingue" no) e dicono più spesso il corso che il
+tema di un convegno ("artificial intelligence" no). Servono al codice, nei prompt non vanno.
 """
 
 import json
@@ -56,7 +56,9 @@ def _said() -> re.Pattern:
     name = "(?:" + "|".join(re.escape(name) for name in sorted(_names(), key=len, reverse=True)) + r")(?!\w)"
     # il nome di un esame non dice dove studia l'utente: "l'esame di Fisica", "gli esami di Fisica e Chimica"
     exam = rf"\besam[ei](?: di)? {name}(?: e {name})*|\banalisi matematica\b"
-    return re.compile(rf"{exam}|\b(?P<department>{name})", re.IGNORECASE)
+    # e nemmeno il tema di un convegno
+    topic = rf"\b(?:conference|workshop|symposium) on {name}"
+    return re.compile(rf"{exam}|{topic}|\b(?P<department>{name})", re.IGNORECASE)
 
 
 def departments_in(text: str) -> list[str]:
