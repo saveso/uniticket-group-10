@@ -148,6 +148,43 @@ docker compose exec uniticket python manage.py loaddata /dumps/local_conf.json
 
 Le impostazioni vanno nel file `.env` nella root, che git ignora: è lì che stanno le chiavi.
 
+### Chiavi e Ollama
+
+Valgono sia per il progetto completo sia per l'estensione: il `.env` è lo stesso.
+
+| Cosa | A cosa serve | Obbligatoria? |
+|---|---|---|
+| `LLM_API_KEY`, da [OpenRouter](https://openrouter.ai/keys) | la chat | sì, o un modello in Ollama |
+| `JEV_API_KEY`, da [TypeSafe](https://console.typesafe.ai/keys) | scegliere il modulo e controllare i messaggi | sì, o Jev in Ollama |
+| [Ollama](https://ollama.com) sul computer, con `snowflake-arctic-embed2` | cercare i moduli | sì |
+| `TAVILY_API_KEY`, da [Tavily](https://tavily.com) | cercare sui siti dell'ateneo | no |
+
+Su OpenRouter serve anche un po' di credito. Con la chiave di TypeSafe servono anche `JEV_BASE_URL=https://api.typesafe.ai`
+e `JEV_MODEL=jev-latest`.
+
+Se la chat non risponde o non trova i moduli, il motivo è nei log dell'agente: `docker compose logs agent`, e per
+l'estensione `docker compose -f docker-compose.extension.yml logs agent`.
+
+| Nei log c'è | Il problema |
+|---|---|
+| `Guardrail: NOT_EVALUATED` | Jev non risponde: controlla `JEV_API_KEY`, `JEV_BASE_URL` e `JEV_MODEL` |
+| `model '…' not found` | manca `LLM_API_KEY`, e in Ollama non c'è il modello della chat |
+| `Error code: 401` | la chiave di OpenRouter è sbagliata |
+| `Error code: 402` | su OpenRouter non c'è credito |
+| `La ricerca delle categorie non è riuscita` | Ollama è spento, o manca `snowflake-arctic-embed2` |
+
+**Su Linux** Ollama risponde solo al computer stesso, e i container non lo raggiungono. Dopo aver scaricato il modello
+lancia `sudo systemctl edit ollama.service` e aggiungi:
+
+```ini
+[Service]
+Environment="OLLAMA_HOST=172.17.0.1:11434"
+```
+
+Poi `sudo systemctl daemon-reload` e `sudo systemctl restart ollama`. `172.17.0.1` è l'indirizzo che Docker dà di solito al
+computer; con `0.0.0.0` Ollama risponderebbe anche al resto della rete. Da lì in poi anche il comando `ollama` vuole
+l'indirizzo davanti: `OLLAMA_HOST=172.17.0.1:11434 ollama list`.
+
 ### Modello della chat su OpenRouter
 
 Con una chiave di [OpenRouter](https://openrouter.ai) nel `.env` l'agente usa OpenRouter al posto di Ollama:

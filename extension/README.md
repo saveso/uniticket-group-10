@@ -18,6 +18,8 @@ un messaggio costa circa 0,1-0,2 centesimi.
   ollama pull snowflake-arctic-embed2
   ```
 
+  Su Linux c'è [un passo in più](../README.md#chiavi-e-ollama).
+
 - Un file `.env` nella cartella principale della repo, con le **tue** chiavi. Git lo ignora: non condividerlo.
 
   ```bash
@@ -57,7 +59,8 @@ Una richiesta inviata arriva davvero all'ufficio: per provare, compila il modulo
 | cancellare anche le conversazioni | lo stesso con `down -v` |
 
 Se la chat si apre ma non risponde, l'agente è spento o manca una chiave:
-`docker compose -f docker-compose.extension.yml logs agent`.
+`docker compose -f docker-compose.extension.yml logs agent`. Cosa vogliono dire i log è nel
+[README principale](../README.md#chiavi-e-ollama).
 
 ### Copia di prova
 
