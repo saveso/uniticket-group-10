@@ -45,6 +45,8 @@ async def get_my_ticket(code: str, runtime: ToolRuntime[ConversationContext]) ->
 
     Usare quando serve il testo completo di una risposta dell'ufficio o la conversazione di una richiesta. Se anche qui un
     messaggio finisce con […], di' all'utente che continua nella pagina della richiesta.
+    A una richiesta chiusa l'utente non può più rispondere e, se l'ha chiusa l'ufficio, non può riaprirla: non dirgli di
+    farlo. Se gli serve ancora, digli di inviarne una nuova dello stesso tipo.
 
     Args:
         code: Il codice della richiesta, come lo dà list_my_tickets.
