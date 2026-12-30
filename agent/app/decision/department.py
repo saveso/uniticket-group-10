@@ -49,10 +49,18 @@ def own_form(model: DecisionModel, query: str, candidates: list[TicketCategory],
     usable = [category for category in candidates if not _is_of_another(category, department)]
     if not any(_is_of(category, department) for category in usable):
         return None
-    decision = decide_with(model, _with(query, department), _own_within(usable, department, model.max_candidates))
-    if decision.no_match_likely or not decision.categories or not _is_of(decision.categories[0], department):
-        return None
-    return Decision(Action.PROPOSE, decision.categories)
+    asked, ordered = _with(query, department), _own_within(usable, department, model.max_candidates)
+    decision = decide_with(model, asked, ordered)
+    if decision.categories and not decision.no_match_likely and _is_of(decision.categories[0], department):
+        return Decision(Action.PROPOSE, decision.categories)
+    # I dipartimenti più grandi hanno più moduli di quanti ne stanno in una scelta (il DiBEST 31): prima di dire che non
+    # ce l'ha si leggono anche quelli rimasti fuori. Lì ci sono solo i suoi, quindi con un dubbio non se ne mostra nessuno.
+    left_out = [category for category in ordered[model.max_candidates:] if _is_of(category, department)]
+    for start in range(0, len(left_out), model.max_candidates):
+        decision = decide_with(model, asked, left_out[start:])
+        if decision.action == Action.PROPOSE:
+            return decision
+    return None
 
 
 def forms_of_others(decision: Decision, department: str) -> Decision | None:

@@ -125,8 +125,10 @@ the office, such as "DIMES". [department.py](../app/decision/department.py) hand
 - When the request names one department, or one of its degree courses, its short name is added to the request and the last
   5 places go to its forms that the search ranked lower, down to the 50th. If a form of that department is chosen, the
   forms of the other departments are left out. If the first form is of another department, Jev chooses again among the
-  forms of the user's department and of the common offices only, this time looking in all the 100 results; if none fits,
-  the first choice stays and the result says that the department has no form for this (`department_without_form`).
+  forms of the user's department and of the common offices only, this time looking in all the 100 results. The largest
+  departments have more forms than one choice can hold (the DiBEST has 31), so if none fits Jev also reads the ones left
+  out. Only then the first choice stays and the result says that the department has no form for this
+  (`department_without_form`).
 - When the likely forms are only of departments, and of more than one, showing them would mean picking a few departments
   at random. The department in the memory decides, if the remembered data agree on one and it has the form
   (`remembered_department` in the result). Otherwise the result is an `ASK` without cards (`ask_department`): the

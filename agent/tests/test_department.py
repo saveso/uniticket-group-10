@@ -92,6 +92,48 @@ def test_before_saying_that_the_department_has_no_form_all_the_results_are_looke
     assert model.calls[1][1] == [*range(400, 409), 506, *range(409, 413)]
 
 
+MANY = [make_category(i, structure_id=7, structure_name="DiBEST") for i in range(601, 632)]
+
+
+class Fails(Shares):
+    """Modello finto che non risponde più dalla terza domanda."""
+
+    def estimate(self, query, candidates):
+        if len(self.calls) == 2:
+            raise TimeoutError
+        return super().estimate(query, candidates)
+
+
+def test_a_large_department_has_all_its_forms_read_before_saying_that_it_has_none():
+    # il DiBEST ha 31 moduli: quello per le missioni era quarantanovesimo, e si rispondeva che non ce l'ha
+    model = Shares({338: 0.9}, {}, {}, {630: 0.98})
+    another_office = make_category(320, "Modulo di delega", structure_id=3, structure_name="Servizi Didattici")
+
+    decision = decide_for(model, "trasferta per un convegno, DiBEST", [DEMACS, OFFICE, *MANY, another_office], "DiBEST")
+
+    assert decision == Decision("PROPOSE", [MANY[29]])
+    # la seconda scelta è con gli uffici comuni, poi si leggono solo i suoi, un gruppo alla volta
+    assert [read for _, read in model.calls[1:]] == [[319, *range(601, 614)], [*range(614, 628)], [*range(628, 632)]]
+
+
+def test_the_forms_left_out_are_read_only_until_the_right_one_is_found():
+    model = Shares({338: 0.9}, {}, {620: 0.98})
+
+    assert decide_for(model, "trasferta per un convegno, DiBEST", [DEMACS, OFFICE, *MANY], "DiBEST").categories == [MANY[19]]
+    assert len(model.calls) == 3
+
+
+@pytest.mark.parametrize("model", [
+    Shares({338: 0.9}, {}, {}),  # non c'è nemmeno tra quelli rimasti fuori
+    Shares({338: 0.9}, {}, {620: 0.6}),  # un dubbio non basta per mostrarne uno che non c'entra
+    Fails({338: 0.9}, {}),
+])
+def test_when_not_even_the_forms_left_out_fit_the_first_choice_stays(model):
+    decision = decide_for(model, "trasferta per un convegno, DiBEST", [DEMACS, OFFICE, *MANY], "DiBEST")
+
+    assert decision == Decision("PROPOSE", [DEMACS])
+
+
 def test_another_form_of_the_department_does_not_take_the_place_of_the_one_it_lacks():
     badge = make_category(302, "Richiesta Badge", structure_id=1, structure_name="DeMaCS")
 
