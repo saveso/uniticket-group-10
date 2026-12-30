@@ -47,7 +47,8 @@ def set_field_graph():
     return workflow.compile()
 
 
-def run_find(graph, found, excluded=None, history=(), query="certificato di laurea", remembered=None, catalog=(URP,)):
+def run_find(graph, found, excluded=None, history=(), query="certificato di laurea", remembered=None, catalog=(URP,),
+             is_employee=True):
     client = AsyncMock(spec=UniTicketAPI)
     client.search_ticket_categories.return_value = found
     # `catalog` può essere un errore: il catalogo non risponde
@@ -65,7 +66,7 @@ def run_find(graph, found, excluded=None, history=(), query="certificato di laur
                     last_name="Pasticcio",
                     email="ciccio.pasticcio@unical.it",
                     identifier=676767,
-                    is_employee=True,
+                    is_employee=is_employee,
                     memory=MemoryContext(enabled=True, values=remembered) if remembered else None,
                 ),
             )
@@ -297,6 +298,39 @@ def test_without_the_general_contact_the_user_is_only_told_that_there_is_no_form
     result, _ = run_find(find_graph, [], excluded=excluded, catalog=catalog)
 
     assert result == NO_MATCH
+
+
+DIAM = make_category(382, "Richiesta Generica", structure_name="DIAm", url="/tickets/new/diam/richiesta-generica/")
+DEMACS_INFO = make_category(346, "Richiesta di informazioni/supporto per studenti", structure_name="DeMaCS",
+                            url="/tickets/new/demacs/richiesta-di-informazionisupporto-per-studenti/")
+
+
+@pytest.mark.parametrize("query, is_employee, excluded, shown_id, told", [
+    ("consegnare un documento, DIAm", False, [5], 382, {"department_contact": "DIAm"}),
+    ("consegnare un documento, DIAm", True, [5], 382, {"department_contact": "DIAm"}),
+    ("un esame non registrato, DeMaCS", False, [5], 346, {"department_contact": "DeMaCS"}),
+    # quello del DeMaCS è solo per gli studenti
+    ("un esame non registrato, DeMaCS", True, [5], 431, {"general_contact": True}),
+    # l'ha già scartato
+    ("consegnare un documento, DIAm", False, [382], 431, {"general_contact": True}),
+    # il suo dipartimento non ne ha uno, o non si sa qual è
+    ("consegnare un documento, DIMES", False, [5], 431, {"general_contact": True}),
+    ("consegnare un documento", False, [5], 431, {"general_contact": True}),
+    ("consegnare un documento, DIAm o DeMaCS", False, [5], 431, {"general_contact": True}),
+])
+def test_the_general_form_of_the_department_comes_before_the_one_of_the_urp(
+        find_graph, query, is_employee, excluded, shown_id, told):
+    result, _ = run_find(find_graph, [], excluded=excluded, query=query, catalog=[URP, DIAM, DEMACS_INFO],
+                         is_employee=is_employee)
+
+    assert result | {"categories": []} == NO_MATCH | told
+    assert shown(result) == [shown_id]
+
+
+def test_who_cannot_open_the_general_form_of_the_department_is_shown_the_one_of_the_urp(find_graph):
+    result, _ = run_find(find_graph, [], excluded=[5], query="consegnare un documento, DIAm")
+
+    assert shown(result) == [431]
 
 
 def test_only_the_last_search_before_this_message_says_if_nothing_was_found():
@@ -1013,6 +1047,13 @@ def test_with_the_forms_of_the_others_the_model_is_told_that_the_department_has_
     assert (result["action"], result["department_without_form"]) == ("PROPOSE", "DiScAG")
     assert (shown(result), result["general_contact"]) == ([*(c.id for c in found if "ertificat" in c.name), 431], True)
     assert "ask_department" not in result
+
+
+def test_after_the_forms_of_the_others_comes_the_general_one_of_the_department(find_graph, by_department):
+    result, _ = run_find(find_graph, CERTIFICATES, query="certificato di laurea, ingegneria dell'ambiente", catalog=[URP, DIAM])
+
+    assert (shown(result)[-1], result["department_contact"]) == (382, "DIAm")
+    assert result["department_without_form"] == "DIAm" and "general_contact" not in result
 
 
 def test_another_form_of_the_department_is_not_shown_for_the_one_it_lacks(find_graph, by_department):

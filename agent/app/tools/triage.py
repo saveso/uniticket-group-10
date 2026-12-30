@@ -30,6 +30,11 @@ CANDIDATE_FIELDS = {"id", "name", "description", "structure_id", "structure_name
 # Il modulo per scrivere all'Ufficio Relazioni con il Pubblico, per chi non ha trovato quello che cerca. Si riconosce
 # dall'indirizzo, che è lo stesso sul sito e nella copia locale: l'ID no, l'estensione se lo calcola.
 GENERAL_CONTACT = "/urp/richieste-urp/"
+# I dipartimenti che hanno un modulo per qualunque richiesta: chi è di lì chiede a loro, non all'URP. Quello del DeMaCS è
+# solo per gli studenti.
+DEPARTMENT_CONTACT = {"DIAm": "/diam/richiesta-generica/",
+                      "DeMaCS": "/demacs/richiesta-di-informazionisupporto-per-studenti/"}
+ONLY_STUDENTS = {"DeMaCS"}
 
 
 # Recupera il modulo della categoria scelta e restituisce i dati che l'agente può leggere.
@@ -59,15 +64,22 @@ async def get_form_schema(
         return {"error": "La risposta dello schema non è valida.", "status": 502}
 
 
-async def general_contact(uniticket: UniTicketAPI, discarded: Collection[int]) -> TicketCategory | None:
-    """Il modulo dell'URP, o None se l'utente non può aprirlo, l'ha già scartato o il catalogo non risponde."""
+async def where_to_ask(uniticket: UniTicketAPI, discarded: Collection[int], department: str | None,
+                       is_employee: bool) -> tuple[TicketCategory, dict[str, Any]] | None:
+    """Il modulo generale del dipartimento, o se non c'è quello dell'URP, con quello che il modello deve sapere.
+
+    None se l'utente non può aprirli, li ha già scartati o il catalogo non risponde.
+    """
     try:
         catalog = await uniticket.get_ticket_categories()
     except (httpx.HTTPError, ValueError):
-        logger.warning("Il catalogo per il modulo dell'URP non ha risposto", exc_info=True)
+        logger.warning("Il catalogo per il modulo dell'URP o del dipartimento non ha risposto", exc_info=True)
         return None
-    return next((category for category in catalog
-                 if category.url.endswith(GENERAL_CONTACT) and category.id not in discarded), None)
+    places = [(GENERAL_CONTACT, {"general_contact": True})]
+    if department in DEPARTMENT_CONTACT and not (is_employee and department in ONLY_STUDENTS):
+        places.insert(0, (DEPARTMENT_CONTACT[department], {"department_contact": department}))
+    return next(((category, about) for address, about in places for category in catalog
+                 if category.url.endswith(address) and category.id not in discarded), None)
 
 
 @tool(parse_docstring=True)
@@ -119,9 +131,11 @@ async def find_ticket_categories(
         decision, about = Decision(Action.ASK), {"nothing_found": True}
     elif decision.action == Action.NO_MATCH or "department_without_form" in about:
         # Il modulo non c'è, o non c'è nel suo dipartimento: in fondo gli si mostra dove chiedere.
-        if contact := await general_contact(runtime.context.uniticket, excluded_category_ids or ()):
-            decision = replace(decision, categories=[*decision.categories, contact])
-            about["general_contact"] = True
+        department = about.get("department_without_form") or (said[0] if len(said) == 1 else None)
+        if contact := await where_to_ask(runtime.context.uniticket, excluded_category_ids or (), department,
+                                         runtime.context.user.is_employee):
+            decision = replace(decision, categories=[*decision.categories, contact[0]])
+            about |= contact[1]
     logger.info("Ricerca: %d moduli in %.2f s, decisione in %.2f s: %s %s%s", len(candidates), searched - started,
                 perf_counter() - searched, decision.action, [category.id for category in decision.categories],
                 "".join(f" {name}" for name in about))

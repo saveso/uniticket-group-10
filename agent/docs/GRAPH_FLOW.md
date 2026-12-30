@@ -160,6 +160,8 @@ The user is not left with a bare "there is no form":
   contact. The card is also shown when the user's department has no form for the request, after the forms of the other
   departments if there are any. If the user cannot open that form, or has discarded it, the assistant only says that
   there is no form.
+- Two departments have a form for any request: the DIAm and, for students only, the DeMaCS. When the request names one of
+  them, its form is shown in place of the URP's (`department_contact`).
 
 ## Form filler
 
