@@ -5,10 +5,15 @@ from app.decision import DecisionModel, Estimate
 from app.guardrail import GuardModel
 
 
-def make_category(category_id, name="", structure_id=1, description="", structure_name=""):
+def make_category(category_id, name="", structure_id=1, description="", structure_name="", url=""):
     return TicketCategory(id=category_id, name=name or f"Categoria {category_id}", structure_id=structure_id,
-                    url=f"/tickets/{category_id}", description=description,
+                    url=url or f"/tickets/{category_id}", description=description,
                     structure_name=structure_name)
+
+
+# il modulo che si mostra a chi non ha trovato quello che cerca
+URP = make_category(431, "Richieste URP", structure_id=90, structure_name="Ufficio Relazioni con il Pubblico (URP)",
+                    url="/tickets/new/urp/richieste-urp/")
 
 
 def ids(categories):

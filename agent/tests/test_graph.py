@@ -15,7 +15,7 @@ from app.agents.answer import ALREADY_SAID
 from app.tools import triage as tools
 from app.client.api import FormSchema, UniTicketAPI
 from app.client.context import ConversationContext, UserContext
-from helpers import FirstCandidateModel, make_category
+from helpers import URP, FirstCandidateModel, make_category
 
 LAUREA = make_category(2, "Certificato di laurea")
 TASSE = make_category(1, "Pagamento tasse")
@@ -169,6 +169,30 @@ def test_without_categories_no_cards_are_shown(monkeypatch):
 
     assert [name for name, _ in tool_results(messages)] == ["find_ticket_categories"]
     assert messages[-1].content == "Nel catalogo non c'è un servizio adatto."
+
+
+def test_who_does_not_find_a_form_sees_the_card_to_ask_the_urp(monkeypatch):
+    model = ScriptedModel(find_call(), AIMessage("Non c'è un modulo: puoi chiedere all'URP."))
+    monkeypatch.setattr(graph, "llm", model)
+    client = AsyncMock(spec=UniTicketAPI)
+    client.search_ticket_categories.return_value = []
+    client.get_ticket_categories.return_value = [LAUREA, URP]
+    nothing_found = ToolMessage(json.dumps({"action": "ASK", "categories": [], "nothing_found": True}),
+                                name="find_ticket_categories", tool_call_id="call-first")
+    user = UserContext(first_name="Ciccio", last_name="Pasticcio", email="ciccio@unical.it", identifier=676767,
+                       is_employee=False)
+
+    state = asyncio.run(graph.create_graph().ainvoke({"messages": [
+        HumanMessage("vorrei una cosa"), find_call().model_copy(update={"tool_calls": [
+            {"name": "find_ticket_categories", "args": {"query": "una cosa"}, "id": "call-first", "type": "tool_call"}]}),
+        nothing_found, AIMessage("Non l'ho trovata. Che cosa devi ottenere?"), HumanMessage("proprio quella")]},
+        context=ConversationContext(uniticket=client, user=user)))
+
+    results = tool_results(state["messages"])
+    assert [name for name, _ in results] == ["find_ticket_categories", "find_ticket_categories", "suggest_tickets"]
+    assert results[1][1]["action"] == "NO_MATCH"
+    assert [ticket["url"] for ticket in results[2][1]["tickets"]] == ["/tickets/new/urp/richieste-urp/"]
+    assert state["messages"][-1].content == "Non c'è un modulo: puoi chiedere all'URP."
 
 
 def test_without_a_tool_call_the_assistant_just_answers(monkeypatch):

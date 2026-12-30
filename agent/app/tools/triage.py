@@ -2,6 +2,8 @@
 
 import logging
 from asyncio import to_thread
+from collections.abc import Collection
+from dataclasses import replace
 from time import perf_counter
 from typing import Annotated, Any
 
@@ -11,8 +13,9 @@ from langgraph.prebuilt import ToolRuntime
 from pydantic import Field
 
 from ..agents.departments import departments_in
+from ..client.api import TicketCategory, UniTicketAPI
 from ..client.context import ConversationContext
-from ..conversation import department_asked, questions_asked
+from ..conversation import department_asked, not_found_before, questions_asked
 from ..decision import Action, Decision, stop_asking
 from ..decision.department import decide_for, depends_on_department, forms_of_others, own_form
 from ..decision.jev import jev
@@ -24,6 +27,9 @@ logger = logging.getLogger(__name__)
 decision_model = jev
 # Quello che l'assistente legge di una categoria decisa: URL e visibilità restano nel catalogo.
 CANDIDATE_FIELDS = {"id", "name", "description", "structure_id", "structure_name"}
+# Il modulo per scrivere all'Ufficio Relazioni con il Pubblico, per chi non ha trovato quello che cerca. Si riconosce
+# dall'indirizzo, che è lo stesso sul sito e nella copia locale: l'ID no, l'estensione se lo calcola.
+GENERAL_CONTACT = "/urp/richieste-urp/"
 
 
 # Recupera il modulo della categoria scelta e restituisce i dati che l'agente può leggere.
@@ -53,6 +59,17 @@ async def get_form_schema(
         return {"error": "La risposta dello schema non è valida.", "status": 502}
 
 
+async def general_contact(uniticket: UniTicketAPI, discarded: Collection[int]) -> TicketCategory | None:
+    """Il modulo dell'URP, o None se l'utente non può aprirlo, l'ha già scartato o il catalogo non risponde."""
+    try:
+        catalog = await uniticket.get_ticket_categories()
+    except (httpx.HTTPError, ValueError):
+        logger.warning("Il catalogo per il modulo dell'URP non ha risposto", exc_info=True)
+        return None
+    return next((category for category in catalog
+                 if category.url.endswith(GENERAL_CONTACT) and category.id not in discarded), None)
+
+
 @tool(parse_docstring=True)
 async def find_ticket_categories(
     query: str,
@@ -80,7 +97,8 @@ async def find_ticket_categories(
     decision = await to_thread(decide_for, decision_model, query, candidates, said[0] if len(said) == 1 else None)
     # Dopo una domanda non se ne fa un'altra se resta più probabile che non ci sia nulla.
     decision = stop_asking(decision, questions_asked(messages))
-    about_department: dict[str, Any] = {}
+    # quello che il modello deve sapere oltre alle categorie
+    about: dict[str, Any] = {}
     if depends_on_department(decision) and len(said) < 2:
         # Le card sarebbero di alcuni dipartimenti a caso. Se l'utente ha detto il suo, lì il modulo non c'è; se no vale
         # quello ricordato. Altrimenti si chiede, una volta sola: chi non risponde vede le card trovate.
@@ -88,21 +106,29 @@ async def find_ticket_categories(
         department = known[0] if len(known) == 1 else None
         own = None if said or not department else await to_thread(own_form, decision_model, query, candidates, department)
         if own:
-            decision, about_department = own, {"remembered_department": department}
+            decision, about = own, {"remembered_department": department}
         elif not department_asked(messages, department):
-            decision, about_department = Decision(Action.ASK), {"ask_department": True}
+            decision, about = Decision(Action.ASK), {"ask_department": True}
             if department:
-                about_department["department_without_form"] = department
+                about["department_without_form"] = department
     if len(said) == 1 and (others := forms_of_others(decision, said[0])):
         # Le card restano, perché può servirgli proprio quella di un altro, ma il modello deve sapere che la sua non c'è.
-        decision, about_department = others, {"department_without_form": said[0]}
+        decision, about = others, {"department_without_form": said[0]}
+    if decision.action == Action.NO_MATCH and not excluded_category_ids and not not_found_before(messages):
+        # Può esserci con un altro nome: prima di arrendersi si chiede all'utente di spiegarsi meglio, una volta sola.
+        decision, about = Decision(Action.ASK), {"nothing_found": True}
+    elif decision.action == Action.NO_MATCH or "department_without_form" in about:
+        # Il modulo non c'è, o non c'è nel suo dipartimento: in fondo gli si mostra dove chiedere.
+        if contact := await general_contact(runtime.context.uniticket, excluded_category_ids or ()):
+            decision = replace(decision, categories=[*decision.categories, contact])
+            about["general_contact"] = True
     logger.info("Ricerca: %d moduli in %.2f s, decisione in %.2f s: %s %s%s", len(candidates), searched - started,
                 perf_counter() - searched, decision.action, [category.id for category in decision.categories],
-                "".join(f" {name}" for name in about_department))
+                "".join(f" {name}" for name in about))
     return {
         "action": decision.action,
         "categories": [category.model_dump(include=CANDIDATE_FIELDS) for category in decision.categories],
-        **about_department,
+        **about,
     }
 
 

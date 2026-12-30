@@ -18,7 +18,7 @@ from app.tools import form_filler, shared, triage as tools
 from app.client.api import FormField, FormSchema, UniTicketAPI
 from app.client.context import ConversationContext, MemoryContext, UserContext
 from app.decision import Estimate
-from helpers import FirstCandidateModel, make_category
+from helpers import URP, FirstCandidateModel, make_category
 
 
 @pytest.fixture(autouse=True)
@@ -47,9 +47,11 @@ def set_field_graph():
     return workflow.compile()
 
 
-def run_find(graph, found, excluded=None, history=(), query="certificato di laurea", remembered=None):
+def run_find(graph, found, excluded=None, history=(), query="certificato di laurea", remembered=None, catalog=(URP,)):
     client = AsyncMock(spec=UniTicketAPI)
     client.search_ticket_categories.return_value = found
+    # `catalog` può essere un errore: il catalogo non risponde
+    client.get_ticket_categories.side_effect = catalog if isinstance(catalog, Exception) else [list(catalog)]
     args = {"query": query}
     if excluded is not None:
         args["excluded_category_ids"] = excluded
@@ -249,10 +251,68 @@ def test_the_excluded_categories_are_passed_to_the_search(find_graph):
     client.search_ticket_categories.assert_awaited_once_with("certificato di laurea", excluded_category_ids=[7])
 
 
-def test_without_search_results_there_is_no_match(find_graph):
-    decision, _ = run_find(find_graph, [])
+NOTHING_FOUND = {"action": "ASK", "categories": [], "nothing_found": True}
+NO_MATCH = {"action": "NO_MATCH", "categories": []}
 
-    assert decision == {"action": "NO_MATCH", "categories": []}
+
+def test_the_first_time_nothing_is_found_the_user_is_asked_to_explain_better(find_graph):
+    # a "un certificato per l'abbonamento del treno" si rispondeva "non c'è", e gli serviva quello di iscrizione
+    result, client = run_find(find_graph, [], history=[HumanMessage("mi serve una cosa")])
+
+    assert result == NOTHING_FOUND
+    client.get_ticket_categories.assert_not_called()
+
+
+def test_the_second_time_nothing_is_found_the_user_is_shown_where_to_ask(find_graph):
+    asked = [HumanMessage("mi serve una cosa"), find_message(NOTHING_FOUND), HumanMessage("per l'estero")]
+
+    result, _ = run_find(find_graph, [], history=asked, catalog=[make_category(1), URP])
+
+    assert (result["action"], shown(result), result["general_contact"]) == ("NO_MATCH", [431], True)
+
+
+def test_who_has_discarded_the_forms_found_is_shown_where_to_ask_at_once(find_graph):
+    proposed = [HumanMessage("mi serve una cosa"), decided("PROPOSE", 5), HumanMessage("non è questo")]
+
+    result, _ = run_find(find_graph, [], excluded=[5], history=proposed)
+
+    assert (result["action"], shown(result)) == ("NO_MATCH", [431])
+
+
+def test_a_new_request_after_a_proposal_is_asked_to_explain_better_first(find_graph):
+    proposed = [HumanMessage("mi serve una cosa"), decided("PROPOSE", 5), HumanMessage("poi me ne serve un'altra")]
+
+    result, _ = run_find(find_graph, [], history=proposed)
+
+    assert result == NOTHING_FOUND
+
+
+@pytest.mark.parametrize("excluded, catalog", [
+    ([431], [URP]),  # ha già detto che non gli va bene
+    ([5], [make_category(1)]),  # non può aprirlo
+    ([5], httpx.ConnectError("giù")),
+    ([5], ValueError("risposta che non è JSON")),
+])
+def test_without_the_general_contact_the_user_is_only_told_that_there_is_no_form(find_graph, excluded, catalog):
+    result, _ = run_find(find_graph, [], excluded=excluded, catalog=catalog)
+
+    assert result == NO_MATCH
+
+
+def test_only_the_last_search_before_this_message_says_if_nothing_was_found():
+    first, answer, thanks, other = (HumanMessage(text) for text in ("una cosa", "per l'estero", "grazie", "un'altra"))
+    nothing, proposed = find_message(NOTHING_FOUND), decided("PROPOSE", 5)
+
+    # quella dello stesso messaggio non conta: l'utente non ha ancora potuto spiegarsi
+    assert not conversation.not_found_before([first, nothing])
+    assert conversation.not_found_before([first, nothing, answer])
+    # un messaggio senza ricerche in mezzo non cambia niente
+    assert conversation.not_found_before([first, nothing, answer, AIMessage("Di quale ufficio?"), other])
+    # dopo una proposta si riparte da capo
+    assert not conversation.not_found_before([first, nothing, answer, proposed, thanks, other])
+    # due cose chieste insieme: una trovata e una no
+    assert conversation.not_found_before([first, proposed, nothing, answer])
+    assert conversation.not_found_before([first, nothing, proposed, answer])
 
 
 def test_set_field_updates_valid_field_in_opened_form():
@@ -760,11 +820,15 @@ def decided(action, *ids):
     return ToolMessage(content=content, name="find_ticket_categories", tool_call_id=f"call-{action}")
 
 
+def find_message(result):
+    return ToolMessage(content=json.dumps(result), name="find_ticket_categories", tool_call_id="call-find")
+
+
 def department_asked(without_form=None):
     result = {"action": "ASK", "categories": [], "ask_department": True}
     if without_form:
         result["department_without_form"] = without_form
-    return ToolMessage(content=json.dumps(result), name="find_ticket_categories", tool_call_id="call-department")
+    return find_message(result)
 
 
 def test_the_conversation_recognizes_the_results_of_the_find_tool():
@@ -779,6 +843,12 @@ def test_the_question_about_the_department_is_not_counted_with_the_others():
     assert not conversation.department_asked(messages, "DiSU")
     assert conversation.department_asked([*messages, department_asked("DiSU")], "DiSU")
     assert not conversation.department_asked([*messages, decided("PROPOSE", 2)])
+
+
+def test_the_question_asked_when_nothing_was_found_is_not_counted_with_the_others():
+    # le categorie che si trovano dopo sono nuove: su quelle non si è ancora chiesto niente
+    assert conversation.questions_asked([find_message(NOTHING_FOUND)]) == 0
+    assert conversation.questions_asked([find_message(NOTHING_FOUND), decided("ASK", 1)]) == 1
 
 
 def test_questions_are_counted_for_the_current_request_only():
@@ -811,10 +881,10 @@ def test_finding_stops_asking_when_no_match_stays_the_most_probable(find_graph, 
     found = [make_category(1, "Pagamento tasse")]
 
     first, _ = run_find(find_graph, found)
-    second, _ = run_find(find_graph, found, history=[decided("ASK", 1)])
+    second, _ = run_find(find_graph, found, history=[HumanMessage("tasse"), decided("ASK", 1), HumanMessage("sì")])
 
-    assert first["action"] == "ASK"
-    assert second == {"action": "NO_MATCH", "categories": []}
+    assert (first["action"], shown(first)) == ("ASK", [1])
+    assert (second["action"], shown(second)) == ("NO_MATCH", [431])
 
 
 def test_finding_shows_every_version_of_a_form_when_the_model_leaves_one_out(find_graph, monkeypatch):
@@ -926,8 +996,12 @@ def test_the_user_is_told_once_that_the_department_has_no_form(find_graph, by_de
     first, _ = run_find(find_graph, found, history=[department_asked()], **options)
     again, _ = run_find(find_graph, found, history=[department_asked(department)], **options)
 
-    assert first == told
-    assert (again["action"], shown(again)) == ("PROPOSE", [id for id in (316, 310, 309) if id not in options.get("excluded", [])])
+    # se gli serve proprio per il suo dipartimento, può chiedere all'URP
+    assert shown(first) == [431]
+    assert first | {"categories": []} == told | {"general_contact": True}
+    # dopo si vedono i moduli degli altri; se il dipartimento è scritto nella richiesta, con la card dell'URP in fondo
+    others = [id for id in (316, 310, 309) if id not in options.get("excluded", [])]
+    assert (again["action"], shown(again)) == ("PROPOSE", [*others, 431] if "query" in options else others)
 
 
 @pytest.mark.parametrize("found, none_fits", [(CERTIFICATES, 0.25), (CERTIFICATES[:1], 0)])
@@ -937,7 +1011,7 @@ def test_with_the_forms_of_the_others_the_model_is_told_that_the_department_has_
     result, _ = run_find(find_graph, found, query="certificato di laurea, giurisprudenza")
 
     assert (result["action"], result["department_without_form"]) == ("PROPOSE", "DiScAG")
-    assert shown(result) == [category.id for category in found if "ertificat" in category.name]
+    assert (shown(result), result["general_contact"]) == ([*(c.id for c in found if "ertificat" in c.name), 431], True)
     assert "ask_department" not in result
 
 
@@ -946,7 +1020,8 @@ def test_another_form_of_the_department_is_not_shown_for_the_one_it_lacks(find_g
 
     result, _ = run_find(find_graph, [*CERTIFICATES, badge], query="certificato di laurea, scienze dell'educazione")
 
-    assert result == ASK_DEPARTMENT | {"department_without_form": "DiCES"}
+    assert result | {"categories": []} == ASK_DEPARTMENT | {"department_without_form": "DiCES", "general_contact": True}
+    assert shown(result) == [431]
     # una volta con tutti i moduli e una con quelli che può usare, non di più: ogni volta si paga
     assert by_department.times == 2
 

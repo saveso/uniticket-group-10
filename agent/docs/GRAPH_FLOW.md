@@ -144,6 +144,17 @@ categories together reach 80% that is not a doubt: it is clear what the user nee
 
 If `NONE` is still the most likely hypothesis after one question, `ASK` becomes `NO_MATCH`.
 
+The user is not left with a bare "there is no form":
+
+- The first time nothing fits, `NO_MATCH` becomes an `ASK` without cards (`nothing_found`): the form may have another
+  name, so the assistant asks one question to search better. Someone who asked for "a certificate for the train pass"
+  needed the enrolment certificate.
+- When nothing fits again, or after the user has discarded the forms found, the result is `NO_MATCH` with the card of the
+  URP, the public relations office of the university (`general_contact`): from there the user can ask which office to
+  contact. The card is also shown when the user's department has no form for the request, after the forms of the other
+  departments if there are any. If the user cannot open that form, or has discarded it, the assistant only says that
+  there is no form.
+
 ## Form filler
 
 [create_form_filler_agent()](../app/agents/form_filler.py) uses the LangChain model and tool loop.
