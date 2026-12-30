@@ -135,7 +135,10 @@ def test_two_requests_searched_together_show_the_cards_of_both():
     def cards(*results):
         return [category["id"] for category in decided_categories([HumanMessage("due cose"), find_call(), *results])]
 
-    assert cards(found("a", 2, 5), found("b", 1, 2)) == [2, 5, 1]
+    assert cards(found("a", 2, 5), found("b", 1, 2)) == [2, 1, 5]
+    # il widget ne mostra tre: con tre della prima richiesta la seconda non si vedrebbe
+    assert cards(found("a", 33, 295, 431), found("b", 79)) == [33, 79, 295, 431]
+    assert cards(found("a", 33, 295, 431)) == [33, 295, 431]
     # una delle due non c'è nel catalogo: la card dell'altra si vede lo stesso
     assert cards(found("a", 2), found("b")) == [2]
 

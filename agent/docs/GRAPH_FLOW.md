@@ -96,6 +96,8 @@ call, that the user has read it: it goes on with only what is new, or writes not
 
 [create_triage_graph()](../app/agents/triage.py) calls the model and runs the requested tools.
 If the category search returns results to show, `propose` builds the `suggest_tickets` call for the cards.
+For two requests in one message the cards take turns, the first of each search and then the second ones: the widget shows
+three and hides the others behind a button, so three for the first request would hide the second.
 When the model's answer calls only the reply buttons, the turn ends after them: its text is already the reply. A hand-made
 graph ignores the tool's `return_direct`, and going back to the model made it write the same answer twice.
 Triage cannot open a form: the user does, by clicking a card. When the user asks for another form than the open one,

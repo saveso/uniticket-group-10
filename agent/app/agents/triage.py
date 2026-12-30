@@ -1,6 +1,6 @@
 """Costruisce il flusso che cerca e propone le tipologie di richiesta."""
 
-from itertools import takewhile
+from itertools import chain, takewhile, zip_longest
 from typing import Literal
 from uuid import uuid4
 
@@ -140,11 +140,13 @@ def decided_categories(messages: list[AnyMessage]) -> list[dict]:
     """Le categorie decise da find_ticket_categories nell'ultimo giro di tool; nessuna se non è stato chiamato.
 
     Il triage può chiamare più tool insieme, e cercare insieme due cose chieste nello stesso messaggio: valgono tutte
-    le ricerche del giro, nell'ordine in cui le ha fatte e senza ripetere una categoria.
+    le ricerche del giro, senza ripetere una categoria. Si prende la prima di ogni ricerca, poi la seconda e così via: il
+    widget mostra tre card e nasconde le altre, e tre della prima richiesta nasconderebbero tutta la seconda.
     """
     last_round = list(takewhile(lambda message: isinstance(message, ToolMessage), reversed(messages)))
     results = [result for message in reversed(last_round) if (result := find_result(message)) is not None]
-    return list({category["id"]: category for result in results for category in result["categories"]}.values())
+    in_turn = chain.from_iterable(zip_longest(*(result["categories"] for result in results)))
+    return list({category["id"]: category for category in in_turn if category is not None}.values())
 
 
 def only_buttons(messages: list[AnyMessage]) -> bool:
