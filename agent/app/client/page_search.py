@@ -7,7 +7,7 @@ from collections import OrderedDict
 
 import httpx
 
-from .api import TicketCategory
+from .api import SEARCH_RESULTS, TicketCategory
 
 EMBED_MODEL = "snowflake-arctic-embed2"
 # Le categorie sono qualche centinaio e uguali per tutti: oltre, si dimenticano quelle usate meno di recente.
@@ -58,7 +58,7 @@ class PageSearch:
                 self._vectors.popitem(last=False)
             return found
 
-    async def rank(self, query: str, categories: list[TicketCategory], top_k: int = 50) -> list[TicketCategory]:
+    async def rank(self, query: str, categories: list[TicketCategory], top_k: int = SEARCH_RESULTS) -> list[TicketCategory]:
         if not categories:
             return []
         texts = [category_text(category) for category in categories]

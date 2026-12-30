@@ -14,6 +14,9 @@ from .versions import complete_versions, form_name
 
 # Quanti posti, tra i moduli che Jev valuta, vanno a quelli del dipartimento che la ricerca ha messo più in basso.
 RESERVED = 5
+# Fin dove si prendono per la prima scelta: quelli più lontani toglierebbero il posto al modulo di un ufficio comune.
+# Prima di dire che il dipartimento non ha il modulo si guardano invece tutti i risultati (`own_form`).
+NEAR = 50
 
 
 def decide_for(model: DecisionModel, query: str, candidates: list[TicketCategory], department: str | None) -> Decision:
@@ -25,7 +28,7 @@ def decide_for(model: DecisionModel, query: str, candidates: list[TicketCategory
     if not department:
         return complete_versions(decide_with(model, query, candidates), candidates, query)
     asked = _with(query, department)
-    decision = decide_with(model, asked, _own_within(candidates, department, model.max_candidates))
+    decision = decide_with(model, asked, _own_within(candidates[:NEAR], department, model.max_candidates))
     decision = complete_versions(decision, candidates, asked)
     own = [category for category in decision.categories if _is_of(category, department)]
     # con lo stesso titolo del primo è di sicuro la versione del suo dipartimento: non serve richiederlo al modello

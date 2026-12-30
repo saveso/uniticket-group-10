@@ -102,6 +102,12 @@ def test_the_catalogue_of_the_page_is_searched_by_meaning():
     assert [structure.name for structure in asyncio.run(client.get_structures())] == ["ICT", "Museo"]
 
 
+def test_the_search_in_the_page_gives_as_many_results_as_uniticket():
+    client = PageClient(None, [make_category(i) for i in range(1, 121)], fake_search([]))
+
+    assert len(asyncio.run(client.search_ticket_categories("trasferta, DIMES"))) == 100
+
+
 def test_without_a_catalogue_the_search_says_that_it_does_not_work():
     with pytest.raises(ValueError):
         asyncio.run(PageClient().search_ticket_categories("wifi"))

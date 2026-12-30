@@ -78,6 +78,20 @@ def test_the_form_of_the_department_is_found_behind_the_similar_ones_of_the_othe
     assert model.calls[1] == (f"{QUERY} (DeMaCS)", [338, 319])
 
 
+def test_before_saying_that_the_department_has_no_form_all_the_results_are_looked_at():
+    # la "Richiesta missione" del DIMES era cinquantanovesima per "autorizzazione per trasferta di lavoro"
+    offices = [make_category(i, structure_name="Servizi Didattici") for i in range(400, 460)]
+    mission = make_category(506, "Richiesta missione", structure_id=5, structure_name="DIMES")
+    model = Shares({338: 0.9}, {506: 0.9})
+
+    decision = decide_for(model, "trasferta di lavoro, DIMES", [DEMACS, *offices, mission], "DIMES")
+
+    assert decision == Decision("PROPOSE", [mission])
+    # nella prima scelta non c'è: così lontano toglierebbe il posto al modulo di un ufficio comune
+    assert model.calls[0][1] == [338, *range(400, 413)]
+    assert model.calls[1][1] == [*range(400, 409), 506, *range(409, 413)]
+
+
 def test_another_form_of_the_department_does_not_take_the_place_of_the_one_it_lacks():
     badge = make_category(302, "Richiesta Badge", structure_id=1, structure_name="DeMaCS")
 

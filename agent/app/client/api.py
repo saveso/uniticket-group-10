@@ -1,6 +1,11 @@
 from typing import Any, Protocol, runtime_checkable
 from pydantic import BaseModel, Field, JsonValue
 
+# Quanti moduli si chiedono alla ricerca: il massimo che uniTicket accetta. Jev ne legge solo 14, ma prima di dire che un
+# dipartimento non ha un modulo si guardano i suoi anche tra gli altri (decision/department.py). Con 50 la "Richiesta
+# missione" del DIMES restava fuori, e a chi chiedeva l'autorizzazione per una trasferta si diceva che non c'è.
+SEARCH_RESULTS = 100
+
 
 class Structure(BaseModel):
     id: int

@@ -83,3 +83,15 @@ def test_validate_form_raises_on_404():
 
     with pytest.raises(httpx.HTTPStatusError):
         asyncio.run(client.validate_form(999, {"nome": "Mario"}))
+
+
+def test_the_search_asks_for_all_the_results_that_uniticket_gives():
+    asked = []
+    client = make_client([])
+    client._client = httpx.AsyncClient(base_url="http://uniticket/api/", transport=httpx.MockTransport(
+        lambda request: asked.append(request.url.params) or httpx.Response(200, json=[])))
+
+    asyncio.run(client.search_ticket_categories("trasferta, DIMES", excluded_category_ids=[7]))
+
+    # il modulo del dipartimento può essere oltre i 50 che uniTicket dà se non si dice niente
+    assert (asked[0]["top_k"], asked[0]["query"], asked[0].get_list("excluded_category_ids")) == ("100", "trasferta, DIMES", ["7"])

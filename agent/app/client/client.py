@@ -7,7 +7,7 @@ import httpx
 from pydantic import TypeAdapter
 
 from ..forms.tables import with_first_rows
-from .api import FormSchema, FormValidationResult, Structure, TicketCategory, UniTicketAPI
+from .api import SEARCH_RESULTS, FormSchema, FormValidationResult, Structure, TicketCategory, UniTicketAPI
 
 
 class UniTicketClient(UniTicketAPI):
@@ -64,6 +64,7 @@ class UniTicketClient(UniTicketAPI):
             "assistant/search/",
             params={
                 "query": query,
+                "top_k": SEARCH_RESULTS,
                 "excluded_category_ids": excluded_category_ids or [],
                 "structure_ids": structure_ids or [],
             },

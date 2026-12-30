@@ -44,7 +44,7 @@ the user's words:
 
 ```
 Stima su 14 moduli: 120 0.62, 87 0.24, NO_MATCH 0.08, NEEDS_INFO 0.03
-Ricerca: 50 moduli in 0.41 s, decisione in 1.20 s: PROPOSE [120, 87]
+Ricerca: 100 moduli in 0.41 s, decisione in 1.20 s: PROPOSE [120, 87]
 ```
 
 ## Input guardrail
@@ -113,7 +113,7 @@ flowchart TD
 
 ### How the category search decides
 
-`find_ticket_categories` gets the candidates from the search and `decide_with()` in
+`find_ticket_categories` gets the candidates from the search, at most 100 (`SEARCH_RESULTS`), and `decide_with()` in
 [rules.py](../app/decision/rules.py) sends the first 14 to Jev. [jev.py](../app/decision/jev.py) asks a single
 choice between the candidates and two more options: `NONE` (no form fits) and `VAGUE` (the user said too little).
 Its probabilities add up to 1, so they already are the estimate. A choice takes at most `JEV_MAX_CANDIDATES`
@@ -123,10 +123,10 @@ Many services have one form for each department, often under another title, and 
 the office, such as "DIMES". [department.py](../app/decision/department.py) handles the department of the user:
 
 - When the request names one department, or one of its degree courses, its short name is added to the request and the last
-  5 places go to its forms that the search ranked lower. If a form of that department is chosen, the forms of the other
-  departments are left out. If the first form is of another department, Jev chooses again among the forms of the user's
-  department and of the common offices only; if none fits, the first choice stays and the result says that the
-  department has no form for this (`department_without_form`).
+  5 places go to its forms that the search ranked lower, down to the 50th. If a form of that department is chosen, the
+  forms of the other departments are left out. If the first form is of another department, Jev chooses again among the
+  forms of the user's department and of the common offices only, this time looking in all the 100 results; if none fits,
+  the first choice stays and the result says that the department has no form for this (`department_without_form`).
 - When the likely forms are only of departments, and of more than one, showing them would mean picking a few departments
   at random. The department in the memory decides, if the remembered data agree on one and it has the form
   (`remembered_department` in the result). Otherwise the result is an `ASK` without cards (`ask_department`): the
