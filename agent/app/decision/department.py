@@ -28,7 +28,14 @@ def decide_for(model: DecisionModel, query: str, candidates: list[TicketCategory
     if not department:
         return complete_versions(decide_with(model, query, candidates), candidates, query)
     asked = _with(query, department)
-    decision = decide_with(model, asked, _own_within(candidates[:NEAR], department, model.max_candidates))
+    ordered = _own_within(candidates[:NEAR], department, model.max_candidates)
+    decision = decide_with(model, asked, ordered)
+    if decision.action == Action.NO_MATCH or decision.no_match_likely:
+        # Tra quelli letti non c'è, ma può essere tra i moduli del dipartimento che non ci stavano: il certificato del DIAm
+        # era cinquantaduesimo, e a chi lo chiedeva per un tirocinio si diceva che non c'è.
+        read = {category.id for category in ordered[:model.max_candidates]}
+        if found := _left_out_form(model, asked, candidates, department, read):
+            return found
     decision = complete_versions(decision, candidates, asked)
     own = [category for category in decision.categories if _is_of(category, department)]
     # con lo stesso titolo del primo è di sicuro la versione del suo dipartimento: non serve richiederlo al modello
@@ -53,9 +60,17 @@ def own_form(model: DecisionModel, query: str, candidates: list[TicketCategory],
     decision = decide_with(model, asked, ordered)
     if decision.categories and not decision.no_match_likely and _is_of(decision.categories[0], department):
         return Decision(Action.PROPOSE, decision.categories)
-    # I dipartimenti più grandi hanno più moduli di quanti ne stanno in una scelta (il DiBEST 31): prima di dire che non
-    # ce l'ha si leggono anche quelli rimasti fuori. Lì ci sono solo i suoi, quindi con un dubbio non se ne mostra nessuno.
-    left_out = [category for category in ordered[model.max_candidates:] if _is_of(category, department)]
+    return _left_out_form(model, asked, usable, department, {category.id for category in ordered[:model.max_candidates]})
+
+
+def _left_out_form(model: DecisionModel, asked: str, candidates: list[TicketCategory], department: str,
+                   read: set[int]) -> Decision | None:
+    """Il modulo tra quelli del dipartimento che il modello non ha ancora letto, o None se non è nemmeno lì.
+
+    I dipartimenti più grandi ne hanno più di quanti ne stanno in una scelta (il DiBEST 31): prima di dire che non ce l'ha
+    si leggono anche gli altri. Ci sono solo i suoi, quindi con un dubbio non se ne mostra nessuno.
+    """
+    left_out = [category for category in candidates if _is_of(category, department) and category.id not in read]
     for start in range(0, len(left_out), model.max_candidates):
         decision = decide_with(model, asked, left_out[start:])
         if decision.action == Action.PROPOSE:

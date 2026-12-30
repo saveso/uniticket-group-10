@@ -129,6 +129,8 @@ the office, such as "DIMES". [department.py](../app/decision/department.py) hand
   departments have more forms than one choice can hold (the DiBEST has 31), so if none fits Jev also reads the ones left
   out. Only then the first choice stays and the result says that the department has no form for this
   (`department_without_form`).
+- When it is more likely that nothing fits, Jev also reads the forms of the user's department that it has not read yet,
+  among the 100 results. One is shown only if there is no doubt, otherwise the first choice stays.
 - When the likely forms are only of departments, and of more than one, showing them would mean picking a few departments
   at random. The department in the memory decides, if the remembered data agree on one and it has the form
   (`remembered_department` in the result). Otherwise the result is an `ASK` without cards (`ask_department`): the

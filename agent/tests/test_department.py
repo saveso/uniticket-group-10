@@ -134,6 +134,50 @@ def test_when_not_even_the_forms_left_out_fit_the_first_choice_stays(model):
     assert decision == Decision("PROPOSE", [DEMACS])
 
 
+CERTIFICATE = make_category(404, "Richiesta Rilascio Certificato", structure_id=6, structure_name="DIAm")
+INTERNSHIP = make_category(333, "Richiesta di avvio tirocinio", structure_id=6, structure_name="DIAm")
+# il certificato è lontano nella ricerca: la prima scelta non lo legge
+FAR = [INTERNSHIP, *(make_category(i, structure_name="Servizi Didattici") for i in range(400, 404)),
+       *(make_category(i, structure_name="Servizi Didattici") for i in range(405, 460)), CERTIFICATE]
+
+
+@pytest.mark.parametrize("first", [
+    {},  # nessuno va bene
+    {333: 0.3},  # un dubbio, ma è più probabile che nessuno vada bene
+])
+def test_when_nothing_fits_the_forms_of_the_department_not_read_yet_are_read(first):
+    model = Shares(first, {404: 0.9})
+
+    decision = decide_for(model, "certificato per un tirocinio, ingegneria dell'ambiente", FAR, "DIAm")
+
+    assert decision == Decision("PROPOSE", [CERTIFICATE])
+    # solo i suoi, e non quello già letto
+    assert [read for _, read in model.calls[1:]] == [[404]]
+
+
+@pytest.mark.parametrize("second", [{}, {404: 0.6}])
+def test_when_nothing_fits_and_the_other_forms_do_not_either_the_first_choice_stays(second):
+    query = "certificato per un tirocinio, ingegneria dell'ambiente"
+
+    assert decide_for(Shares({}, second), query, FAR, "DIAm") == Decision("NO_MATCH")
+    doubt = decide_for(Shares({333: 0.3}, second), query, FAR, "DIAm")
+    assert (doubt.action, doubt.categories, doubt.no_match_likely) == ("ASK", [INTERNSHIP], True)
+
+
+def test_when_nothing_fits_and_all_its_forms_were_read_the_model_is_not_asked_again():
+    model = Shares({})
+
+    assert decide_for(model, "certificato, DIMES", [*OWN[:3], OFFICE], "DIMES").action == "NO_MATCH"
+    assert len(model.calls) == 1
+
+
+def test_a_request_that_says_too_little_does_not_read_the_other_forms():
+    model = Shares({}, rest="needs_info")
+
+    assert decide_for(model, "un modulo, DIAm", FAR, "DIAm").action == "ASK"
+    assert len(model.calls) == 1
+
+
 def test_another_form_of_the_department_does_not_take_the_place_of_the_one_it_lacks():
     badge = make_category(302, "Richiesta Badge", structure_id=1, structure_name="DeMaCS")
 
